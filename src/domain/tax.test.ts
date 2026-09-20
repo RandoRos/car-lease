@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import type { Car } from "./types.ts";
+import { bracketAmount, computeTaxFor, massAmount } from "./tax.ts";
+import { taxConfig } from "./taxConfig.ts";
+
+function makeCar(partial: Partial<Car>): Car {
+  return {
+    id: "test",
+    brand: "Test",
+    name: "Test",
+    basePrice: 0,
+    discount: 0,
+    powertrain: "ice",
+    fuel: "petrol",
+    co2: 0,
+    mass: 0,
+    powerKw: 0,
+    ...partial,
+  };
+}
+
+describe("bracketAmount (marginal CO2 brackets)", () => {
+  const brackets = taxConfig.registration.co2Brackets;
+
+  it("is 0 at or below the first threshold boundary", () => {
+    expect(bracketAmount(0, brackets)).toBe(0);
+  });
+
+  it("charges only the portion within each tier", () => {
+    // 117 g: entirely in the [0,117) tier at rate 5 → 117 * 5 = 585.
+    expect(bracketAmount(117, brackets)).toBe(585);
+  });
+
+  it("sums across multiple tiers marginally", () => {
+    // 150 g: 117*5 (tier1) + 33*10 (tier2 [117,150)) = 585 + 330 = 915.
+    expect(bracketAmount(150, brackets)).toBe(915);
+  });
+
+  it("applies the top open-ended tier above the last boundary", () => {
+    // 210 g: 585 + 330 + 50*30 (tier3 [150,200)) + 10*50 (tier4 [200,∞))
+    //      = 585 + 330 + 1500 + 500 = 2915.
+    expect(bracketAmount(210, brackets)).toBe(2915);
+  });
+});
+
+describe("massAmount (powertrain-dependent threshold, capped)", () => {
+  const cfg = taxConfig.registration.mass;
+
+  it("is 0 below the powertrain threshold", () => {
+    expect(massAmount(1900, cfg, "ice")).toBe(0);
+    expect(massAmount(2100, cfg, "phev")).toBe(0);
+    expect(massAmount(2300, cfg, "ev")).toBe(0);
+  });
+
+  it("charges €/kg above the threshold", () => {
+    // ice threshold 2000; 2500 → 500 kg * 2 = 1000.
+    expect(massAmount(2500, cfg, "ice")).toBe(1000);
+  });
+
+  it("uses the higher PHEV/EV thresholds", () => {
+    // phev threshold 2200; 2500 → 300 kg * 2 = 600.
+    expect(massAmount(2500, cfg, "phev")).toBe(600);
+    // ev threshold 2400; 2500 → 100 kg * 2 = 200.
+    expect(massAmount(2500, cfg, "ev")).toBe(200);
+  });
+
+  it("caps the mass charge", () => {
+    // ice: 4000 kg → 2000 kg over * 2 = 4000, capped at 2000.
+    expect(massAmount(4000, cfg, "ice")).toBe(2000);
+  });
+});
+
+describe("computeTaxFor — verified reference cars", () => {
+  // BMW X3 M50: ice, co2 177, mass 2625.
+  // CLAUDE.md: verified against the official calculator, registration €3125.
+  const x3m50 = makeCar({ powertrain: "ice", co2: 177, mass: 2625 });
+
+  it("matches the CLAUDE.md-verified X3 M50 registration (3125)", () => {
+    expect(computeTaxFor(x3m50, taxConfig.registration)).toBe(3125);
+  });
+
+  it("computes the X3 M50 annual tax from the same config", () => {
+    expect(computeTaxFor(x3m50, taxConfig.annual)).toBe(493.5);
+  });
+
+  // BMW X3 30e: phev, co2 65, mass 2710.
+  const x3_30e = makeCar({ powertrain: "phev", co2: 65, mass: 2710 });
+
+  it("computes the X3 30e annual tax as the config currently yields", () => {
+    // NOTE: this is what the current brackets produce (base 50 + 0 CO2 +
+    // (2710-2200)*0.4 = 204 → 254). CLAUDE.md cites the official calculator
+    // at €223.28 for this car, so the annual PHEV figure is a KNOWN
+    // discrepancy in the pre-existing data, not the port. This test pins the
+    // current behavior; revisit the annual mass rate/threshold separately.
+    expect(computeTaxFor(x3_30e, taxConfig.annual)).toBe(254);
+  });
+});

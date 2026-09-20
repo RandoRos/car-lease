@@ -1,0 +1,111 @@
+// Domain types for the car-lease configurator. Derived from the data
+// contracts documented in CLAUDE.md (cars, options, tax, rates).
+
+export type Powertrain = "ice" | "phev" | "ev";
+export type Fuel = "petrol" | "diesel" | "phev" | "electric";
+
+export interface CarOption {
+  /** Stable id assigned at load time as "<carId>#<index>". */
+  id: string;
+  name: string;
+  price: number;
+  /** Mutually-exclusive dropdown group id (e.g. "paint", "rims"). */
+  group?: string;
+  /** Dealer-required — always on, not toggleable. */
+  required?: boolean;
+  /** Included by the "recommended" preset. */
+  recommended?: boolean;
+  /** Names of options bundled into this tier; they don't double-charge. */
+  contains?: string[];
+  description?: string;
+  /** Explicit section override (rarely needed). */
+  section?: string;
+}
+
+export interface CarImages {
+  required?: string;
+  recommended?: string;
+  full?: string;
+}
+
+export interface Car {
+  id: string;
+  brand: string;
+  name: string;
+  basePrice: number;
+  discount: number;
+  powertrain: Powertrain;
+  fuel: Fuel;
+  co2: number;
+  mass: number;
+  powerKw: number;
+  /** Dealer interest spread in percent; effective rate = baseRate + euribor3m. */
+  baseRate?: number;
+  /** Liikluskindlustus (mandatory liability), annual €. Defaults to 0. */
+  mtpl?: number;
+  /** Kasko (comprehensive), annual €. Defaults to 0. */
+  kasko?: number;
+  /** Preview image crop width — number (percent) or CSS width string. */
+  cropWidth?: number | string;
+  /** Preview crop anchor — "left" | "center" | any CSS object-position. */
+  cropAnchor?: string;
+  images?: CarImages;
+  options?: CarOption[];
+}
+
+/** One marginal CO2 bracket: `rate` applies to the portion at/above `from`. */
+export interface Co2Bracket {
+  from: number;
+  rate: number;
+}
+
+export interface MassConfig {
+  rate: number;
+  cap: number;
+  threshold: Record<Powertrain, number>;
+}
+
+/** Config for one tax (registration or annual). */
+export interface TaxRule {
+  base: number;
+  co2Brackets: Co2Bracket[];
+  mass: MassConfig;
+}
+
+export interface TaxConfig {
+  registration: TaxRule;
+  annual: TaxRule;
+}
+
+export interface Rates {
+  euribor3m: number;
+  euribor3mUpdated: string;
+  euribor3mSource?: string;
+}
+
+export interface Preset {
+  id: string;
+  label: string;
+  includes: (option: CarOption) => boolean;
+  /** "last" picks the top-tier item in each mutually-exclusive group. */
+  groupPick?: "last";
+}
+
+export interface CurrentCar {
+  label: string;
+  monthlyPayment: number;
+  annualTax: number;
+  mtpl: number;
+  kasko: number;
+  fuelPerMonth: number;
+  maintenancePerMonth: number;
+  otherPerMonth: number;
+}
+
+/** Lease parameters the user controls via sliders. */
+export interface LeaseParams {
+  downpaymentPercent: number;
+  interestRate: number;
+  residualPercent: number;
+  leaseTerm: number;
+}

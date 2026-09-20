@@ -2,146 +2,171 @@
 
 Single-page browser app that lets a buyer configure a car, tweak lease terms, and compare monthly cost across models — with Estonia's Mootorsõidukimaks (motor vehicle tax) baked in. UI copy is a deliberate Estonian/English mix (Mootorsõidukimaks, Aastamaks, veljed, värv, pakett, Sisaldub, …). Keep that mix when adding new copy.
 
+## Stack
+
+- **Vite 6** + **React 19** + **TypeScript** (strict), **Tailwind CSS v4** (via `@tailwindcss/vite`), **Vitest** for unit tests.
+- pnpm/npm — the repo uses npm (`package-lock.json`). Node ≥ 22.12 (Vite's engine floor; `@vitejs/plugin-react` warns below it).
+- No backend, no DB. The only runtime network call is a client-side EURIBOR fetch to the ECB (see below). The build is a fully static `dist/` — Vercel auto-detects the Vite preset (build `npm run build`, output `dist/`), no `vercel.json` needed.
+
+> This was ported from a vanilla, no-build IIFE app (`window.CarLease` namespace, string-template `innerHTML` rendering). That version is gone. If you see references to `window.CarLease`, `js/lib/*`, `configurator.html`, or `legacy.html`, they're stale.
+
 ## Running it
 
-- Open [index.html](index.html) directly in a browser (works from `file://`) or serve the folder statically. No build, no npm, no test suite.
-- Only entry point is `index.html`. There used to be a `configurator.html` monolithic version — it's deleted; if you see references to it anywhere, they're stale.
+- `npm install`, then `npm run dev` (Vite dev server). It no longer opens from `file://` — it needs the dev server or a built `dist/`.
+- `npm run build` → typecheck (`tsc -b`) + Vite build to `dist/`. `npm run preview` serves the build.
+- `npm test` → Vitest (unit tests for the domain layer). `npm run typecheck` → `tsc -b --noEmit`.
 
-## Architecture
+## Layout
 
-Vanilla JS, no bundler, no ES modules. Every file is an IIFE that attaches to a single global namespace:
-
-```js
-(function (CL) {
-  CL.lib.foo = ...;
-})(window.CarLease);
+```
+index.html            Vite entry (mounts #root)
+src/
+  main.tsx            React root + imports index.css
+  index.css           Tailwind v4 entry (@import "tailwindcss") + fonts + scrollbar
+  App.tsx             Layout: <StoreProvider> wrapping all regions
+  store/
+    store.tsx         useReducer + Context store, hooks, EURIBOR refresh, hotkeys
+  domain/             PURE logic + typed data (no React) — unit-tested
+    types.ts          All data contracts (Car, CarOption, TaxRule, Preset, …)
+    tax.ts            Marginal CO2 brackets + powertrain mass thresholds
+    taxConfig.ts      Estonia tax constants (registration + annual)
+    pricing.ts        Lease math (money-factor), financialsFor()
+    options.ts        Preset selection, contains-bundling, activePreset
+    sections.ts       Option group labels + section bucketing (rows)
+    format.ts         Estonian EUR / delta formatting
+    fuels.ts          Fuel badge labels + inline SVG icons
+    presets.ts        required / recommended / full
+    rates.ts          euribor3m + effectiveInterestRate()
+    ratesFetch.ts     ECB live fetch (cached in localStorage)
+    currentCar.ts     "What I pay today" baseline for TCO + deltas
+    cars.ts           The car catalogue (data-heavy) + paintOptions() factory
+    *.test.ts         Vitest suites (tax, pricing)
+  components/         One .tsx per UI region (JSX)
 ```
 
-`window.CarLease` is initialized in [js/namespace.js](js/namespace.js) with `.data`, `.lib`, `.components`, `.state` sub-namespaces. `.app` is added later by [js/app.js](js/app.js) for the `imageError` hook that inline `<img onerror>` handlers need.
+### Architecture
 
-### Load order (matters — no imports)
+- **`src/domain/` is pure and React-free** — plain TS functions + typed data. It's the app's value and the unit-tested part (`tax.test.ts`, `pricing.test.ts`). Prefer adding logic here, not in components.
+- **`src/components/` is the view** — each region is a component that reads state via `useStore()` and renders JSX. JSX escapes text by default, so there's no manual `esc()` anymore.
+- **`src/store/store.tsx` is the single store** — a `useReducer` + Context. `useStore()` returns `{ state, dispatch }`. Components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …); the reducer owns every state transition. Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options.
 
-[index.html](index.html) loads scripts in this exact order:
+### State shape (`AppState`)
 
-1. `js/namespace.js`
-2. `js/data/*.js` — `fuels`, `tax`, `options`, `presets`, `cars`
-3. `js/lib/*.js` — `format`, `tax`, `options`, `pricing`
-4. `js/state.js`
-5. `js/components/*.js`
-6. `js/app.js` — mounts + wires delegation
+`selectedCarId`, `selectedOptionIds: Set<string>`, `comparePreset`, `failedImages`, `downpaymentPercent`, `interestRate`, `residualPercent`, `leaseTerm`, and `ratesVersion` (bumped when the live EURIBOR changes so rate-dependent views re-derive).
 
-Adding a new file? Insert its `<script>` tag in the right layer or the namespace member won't exist yet.
-
-### Rendering model
-
-- Tiny store in [js/state.js](js/state.js) with `get() / set(patch) / subscribe(fn)`. `set()` shallow-merges and notifies. `subscribe()` fires once with current state so mount and hydrate stay symmetric.
-- Root layout mounted once in [js/app.js:8-29](js/app.js#L8-L29). `rerender(state)` swaps `.innerHTML` on region divs for every state change **except** `region-lease-params`, which is rendered ONCE at mount and gets its display-only spans (`[data-live=...]`) patched in place by `updateLeaseParams()`. That's deliberate — reinnerHTML'ing a slider mid-drag loses pointer capture.
-- Templates return HTML strings. Always escape untrusted values with `CL.lib.esc()`.
-- Event handling is delegated on `#app`: components emit `data-action="..."` attributes, [app.js:43-99](js/app.js#L43-L99) dispatches them into `CL.state.*` mutators. Global hotkeys: `1`/`2`/`3` apply presets, `R` resets everything.
+- Global hotkeys live in a `StoreProvider` effect: `1`/`2`/`3` apply presets, `R` resets. Guarded so typing in an input / dragging a range doesn't hijack keys.
+- Selecting a car snaps `interestRate` to that car's `effectiveInterestRate` (dealer spread + EURIBOR); the interest slider is still a free what-if override, and a "Reset to live" affordance shows when the value diverges.
+- Sliders are **controlled inputs**. React keeps their DOM nodes across renders, so the old vanilla "render-once + patch `[data-live]` spans" hack (which existed only to preserve pointer capture mid-drag) is unnecessary — don't reintroduce it.
 
 ## Data model
 
-### Cars ([js/data/cars.js](js/data/cars.js))
+### Cars (`src/domain/cars.ts`)
 
-Each car:
+Options are declared **without** an `id`; the id-assignment loop at the bottom stamps a stable `id = "<carId>#<index>"` onto each so state can track selections as `Set<string>`. `RawCar`/`RawCarOption` model that pre-id input shape; the loop produces the exported `Car[]`. **Reordering options in a car's array invalidates their ids** — fine here (no persistence), just be aware.
 
-```js
+Each car (see `Car` in `types.ts`):
+
+```ts
 {
   id, brand, name,
   basePrice, discount,
   powertrain: "ice" | "phev" | "ev",   // controls mass tax threshold
   fuel: "petrol" | "diesel" | "phev" | "electric",  // controls fuel badge
   co2, mass, powerKw,
-  mtpl?, kasko?,                       // annual € — manual, defaults to 0
+  baseRate?,                           // dealer interest spread (percent)
+  mtpl?, kasko?,                       // annual € — manual, default 0
   cropWidth?, cropAnchor?,             // preview image cropping — see below
-  images: { required, recommended, full },
-  options: [ ... ],
+  images?: { required, recommended, full },
+  options?: [ ... ],
 }
 ```
 
-`mtpl` (Liikluskindlustus, mandatory liability) and `kasko` (comprehensive) are hand-filled annual quotes — the app makes no API calls. Both default to 0 when unset. They're summed into `insurance` on the financial row, shown in the Kindlustus block of the summary and the Insurance column of the comparison table, and added pro-rated across the term to `totalOverTerm`.
+`mtpl` (Liikluskindlustus, mandatory liability) and `kasko` (comprehensive) are hand-filled annual quotes — no API calls. Both default to 0. They're summed into `insurance`, shown in the Kindlustus block and the Insurance column, and added pro-rated across the term to `totalOverTerm`.
 
-`baseRate` (percent) is the dealer's fixed spread on top of EURIBOR (Tesla ~1.39, BMW/Merc typically ~1.99). The **effective interest rate** for a car is `baseRate + CL.data.rates.euribor3m`, computed by `CL.data.effectiveInterestRate(car)` in [js/data/rates.js](js/data/rates.js). Selecting a car sets `state.interestRate` to that number; the interest slider is still free to drag as a what-if override, and a "Reset to live" affordance appears next to it when the current value diverges from the auto-computed rate.
+`baseRate` (percent) is the dealer's fixed spread on top of EURIBOR (Tesla ~1.39, BMW/Merc ~1.99). The **effective interest rate** is `baseRate + rates.euribor3m`, via `effectiveInterestRate(car)` in `rates.ts`.
 
-The `euribor3m` field starts from a hardcoded value in `rates.js`, then [js/lib/rates-fetch.js](js/lib/rates-fetch.js) tries to overwrite it live from the ECB SDW REST API (`data-api.ecb.europa.eu`, series `FM.D.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`, returns SDMX-JSON) on page load. Result is cached in `localStorage` for 12 hours under key `carlease:euribor3m`. If the fetch fails (CORS drift, offline, series renamed), the hardcoded value stays and `CL.data.rates.euribor3mSource` reads `"hardcoded (fetch failed)"` — the caption under the slider shows the current source + observation date so you can tell live from stale. When the live value arrives, `app.js` re-derives the current car's interest rate so the slider reflects it.
-
-Every option gets a stable `id = "<carId>#<index>"` assigned at load time (bottom of `cars.js`) so state can track selections as `Set<string>` instead of by reference. **Reordering options in a car's array invalidates their ids** — fine here (no persistence), just be aware.
-
-Preview image cropping: three per-car fields drive the crop.
-- `cropWidth` — number (percent) or CSS width string. >100 zooms in and crops overflow.
-- `cropAnchor` — controls what's cropped: `"left"` (default) trims from the right (BMW CoSy shots); `"center"` centers the img on the container so trim is symmetric (Tesla studio shots at high zoom); any other CSS `object-position` value works as-is.
-- The image src itself is per-preset (`images.required | .recommended | .full`) — there is intentionally no per-paint image switch; the preview stays the same across paint dropdown picks.
+Preview image cropping: `cropWidth` (number percent or CSS width; >100 zooms/crops) and `cropAnchor` (`"left"` default trims right; `"center"` centers the img so trim is symmetric; any CSS `object-position` works). The `src` is per-preset (`images.required | .recommended | .full`) — intentionally no per-paint image switch.
 
 ### Options
 
-Each option:
-
-```js
+```ts
 {
   name, price,
-  group?,       // mutually-exclusive dropdown group id (e.g. "paint", "rims", "mbPackage", "teslaVersion")
-  required?,    // dealer-required — always on, not toggleable, no "none" in group dropdown
+  group?,       // mutually-exclusive dropdown group id ("paint","rims","mbPackage","teslaVersion")
+  required?,    // dealer-required — always on, not toggleable, no "none" in the group dropdown
   recommended?, // included by the "recommended" preset
-  contains?,    // ["Other option name", ...] — bundled; those options render as "Sisaldub: <this one>" and don't double-charge
+  contains?,    // ["Other option", ...] — bundled; render "Sisaldub: <tier>", don't double-charge
   description?,
-  section?,     // explicit override (rarely needed)
+  section?,     // explicit section override (rarely needed)
 }
 ```
 
-`paintOptions({ exclude?, required? })` in `cars.js` is a factory for the standard 3-tier paint group. Pass `required: true` to force Custom metallic as the dealer floor.
+`paintOptions({ exclude?, required? })` in `cars.ts` is the standard 3-tier paint group factory. Pass `required: true` to force Custom metallic as the dealer floor.
 
-### Groups & sections ([js/data/options.js](js/data/options.js))
+### Groups & sections (`src/domain/sections.ts`)
 
-- `groupLabels[groupId]` — heading shown for the dropdown (e.g. `mbPackage → "Varustuspakett"`).
-- `groupDefaultLabels[groupId]` — "none selected" entry text (e.g. `paint → "Default (white)"`).
-- `optionSections` — buckets rows into Värv & veljed / Paketid / Lisavarustus. A row lands in the first section whose `groups` list includes its group id, or whose `match(option)` regex hits the name (Paketid catches anything matching `/pakett|package/i`).
+- `groupLabels[groupId]` — dropdown heading (e.g. `mbPackage → "Varustuspakett"`).
+- `groupDefaultLabels[groupId]` — "none selected" text (e.g. `paint → "Default (white)"`).
+- `optionSections` — buckets rows into Värv & veljed / Paketid / Lisavarustus. A row lands in the first section whose `groups` includes its group id, or whose `match(option)` regex hits the name (Paketid catches `/pakett|package/i`). `optionSectionRows(car)` builds the rendered section→rows structure.
 
-**When adding a new group**: register its label + default label AND add it to a section's `groups: [...]` array, or the dropdown ends up in the catch-all extras section.
+**Adding a new group**: (1) tag options with `group: "mygroup"`; (2) register its label + default label in `sections.ts`; (3) add the group id to a section's `groups: [...]`, or it falls into the catch-all extras section.
 
-### Presets ([js/data/presets.js](js/data/presets.js))
+### Presets (`src/domain/presets.ts`)
 
-Three presets, all applied via the same `optionsForPreset()` filter:
 - `required` — only locked options (`required` OR `price === 0`).
 - `recommended` — required + `recommended: true`.
-- `full` — everything, `groupPick: "last"` so it picks the top-tier item in each group.
+- `full` — everything, `groupPick: "last"` (top-tier item per group).
 
-### Tax ([js/data/tax.js](js/data/tax.js), [js/lib/tax.js](js/lib/tax.js))
+### Tax (`src/domain/taxConfig.ts`, `src/domain/tax.ts`)
 
-Estonia motor vehicle tax, verified against the official calculators (X3 30e PHEV annual €223.28; X3 M50 registration €3125):
+Estonia motor vehicle tax, M1 passenger cars:
 
 - Registration fee (§190²²) — one-off, **financed with the car** — CO2 charged from the first gram + kg-over-threshold, capped at €2000.
 - Annual tax (§12) — recurring, shown separately — CO2 exempt below 117 g/km + kg-over-threshold, capped at €400.
 
-Mass threshold is powertrain-dependent: `ice: 2000kg, phev: 2200kg, ev: 2400kg`.
+Mass threshold is powertrain-dependent: `ice: 2000kg, phev: 2200kg, ev: 2400kg`. `computeTaxFor(car, rule)` = `base + marginal CO2 brackets + capped €/kg over threshold`.
 
-Registration tax is included in [totalPrice()](js/lib/pricing.js#L22-L26) so it's part of the financed amount, downpayment %, and residual %. Do NOT also add it to `totalOverTerm` in [financialsFor()](js/lib/pricing.js#L51-L68) — that would double-count. Annual tax is added pro-rated to `totalOverTerm`.
+Registration tax is included in `totalPrice()` (`pricing.ts`) so it's part of the financed amount, downpayment %, and residual %. Do **NOT** also add it to `totalOverTerm` in `financialsFor()` — that double-counts. Annual tax is added pro-rated to `totalOverTerm`.
 
-Baseline (user's current deal) for delta display lives in [js/data/current-car.js](js/data/current-car.js). That file also holds `CL.data.currentCar` — a full-shape "what I pay today" record (lease payment, tax, MTPL, kasko, fuel, maintenance, other) consumed by the Total Cost of Ownership section ([js/components/total-cost.js](js/components/total-cost.js)). A back-compat alias `CL.data.baseline` is still exported from the same file so the summary + mobile-bar delta lines keep working; drop it once those components are migrated to read `currentCar` directly.
+**Verified**: X3 M50 registration = **€3125** (pinned in `tax.test.ts`). ⚠️ **Known discrepancy**: X3 30e (phev, 65 g/km, 2710 kg) annual computes to **€254** from the current config, but the official Estonian calculator cites **€223.28**. The registration figure validates the formula, so the annual PHEV path looks off in the data — pinned as current behavior in `tax.test.ts` with a NOTE; revisit the annual mass rate/threshold separately rather than fudging the math (which would break the correct 3125).
 
-## Total Cost of Ownership
+### Rates & the ECB fetch (`src/domain/rates.ts`, `ratesFetch.ts`)
 
-The TCO section renders two cards side-by-side — configured car vs current car — both showing per-month and per-year totals with a delta. Configured-side math sums `lease monthly + (annualTax + mtpl + kasko) / 12`; current-side sums the same plus explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth` fields on `currentCar`. Fuel/maintenance aren't modelled per-configured-car yet — if you want them, add fields to the car object and extend `computeConfigured` in `total-cost.js`.
+`rates.euribor3m` starts from a hardcoded value; `refreshEuribor()` overwrites it live from the ECB Statistical Data Warehouse on load, cached in `localStorage` for 12h under `carlease:euribor3m`. On failure (CORS, offline, series change) the hardcoded value stays and `rates.euribor3mSource` reads `"hardcoded (fetch failed)"`; the caption under the interest slider shows source + observation month so you can tell live from stale.
+
+The store fires the refresh in a `StoreProvider` effect and dispatches `ratesChanged` when the value moves, which re-derives the current car's interest rate.
+
+> **The ECB series is MONTHLY** (`FM/M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`). The daily series (`.D.`) was retired and now 404s. Monthly publishes a month-old average (e.g. today shows ~2.51 while the live daily fixing is ~2.6) — acceptable for a personal calculator, and the slider is a free override anyway. For the live daily rate you'd need a Vercel serverless `/api/euribor` proxy (deliberately not built — keeps the app fully static).
+
+### Baseline / current car (`src/domain/currentCar.ts`)
+
+`currentCar` is a full-shape "what I pay today" record (lease payment, tax, MTPL, kasko, fuel, maintenance, other) consumed by the TCO section. `baseline` (annualTax + monthlyPayment) is exported from the same file for the summary + mobile-bar delta lines.
+
+## Total Cost of Ownership (`src/components/Tco.tsx`)
+
+Two cards side-by-side — configured car vs current car — both per-month and per-year with a delta. Configured side sums `lease monthly + (annualTax + mtpl + kasko)/12`; current side adds explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth`. Fuel/maintenance aren't modelled per-configured-car — add fields to the car object and extend `computeConfigured` if you want them.
 
 ## Common tasks
 
-**Add a car**: add an object to the `cars` array in [js/data/cars.js](js/data/cars.js). Ids at the bottom of the file are re-assigned automatically. That's it — the brand section, comparison row, and financial rendering all pick it up.
+**Add a car**: add an object to the `carsData` array in `src/domain/cars.ts`. Ids are stamped automatically by the bottom loop. The brand section, comparison row, and financials all pick it up.
 
-**Add a mutually-exclusive group**: (1) tag options with `group: "mygroup"`; (2) register in `groupLabels` + `groupDefaultLabels` in [js/data/options.js](js/data/options.js); (3) add the group id to a section's `groups: [...]` array in the same file.
+**Add a package tier that bundles options**: `contains: ["Option name", ...]` — bundled options render with a green "Sisaldub: <tier>" pill and their price is excluded from the total.
 
-**Add a package tier that bundles other options**: use `contains: ["Option name", ...]`. Bundled options render with a green "Sisaldub: <tier>" pill and their price is excluded from the total.
+**Change the lease formula**: `monthlyPayment()` in `pricing.ts` (money-factor, `moneyFactor = interestRate / 2400`). Add a test in `pricing.test.ts`.
 
-**Change lease formula**: [monthlyPayment()](js/lib/pricing.js#L32-L38) — standard money-factor (`moneyFactor = interestRate / 2400`).
+**Add a car preview image**: static assets live in `public/` — drop the file in `public/images/` and reference it as `/images/foo.jpg` (absolute, Vite serves `public/` at the root). Most car images are external BMW CoSy URLs; only local files need `public/`.
 
 ## Conventions
 
-- Prices formatted with `CL.lib.formatEUR` (Estonian locale — `56 290,00 €`).
-- No comments explaining WHAT the code does; do add short WHY comments when a decision is non-obvious (the existing code has good examples).
-- Component render functions return HTML strings via template literals; escape all user/data values with `esc()`.
-- UI text can be Estonian, English, or mixed — match the existing patterns.
-- Don't introduce a build step, framework, or bundler without asking.
+- Prices via `formatEUR` (Estonian locale — `56 290,00 €`); deltas via `formatDelta`.
+- Keep logic in `src/domain/` (pure, typed, testable); keep components thin.
+- Add short WHY comments for non-obvious decisions; don't narrate WHAT the code does.
+- UI text can be Estonian, English, or mixed — match existing patterns.
+- Run `npm test` + `npm run typecheck` (or `npm run build`, which does both) before considering a change done. Add tests for any tax/lease math change.
+- The fuel icon strings in `fuels.ts` are trusted static SVG injected via `dangerouslySetInnerHTML` in `FuelBadge` — that's the one deliberate raw-HTML sink; don't route user/data-derived strings through it.
 
 ## Known quirks
 
-- [cars.js:145-155](js/data/cars.js#L145-L155) — X3 M50 has two rim options named identically ("Star-spoke style 1037 M") at different prices. Likely a data typo but left alone; option ids differ so the app still works.
-- [cars.js:502](js/data/cars.js#L502) — `bmw_x5_30d`'s `images.full` accidentally points at `bmw_x5_50e-full.jpg`. Fix when real X5 30d artwork exists.
-- Image references like `images/tesla_model_y-*.jpg` don't exist on disk yet; the panel falls back to the styled "Image coming soon" placeholder via `onerror` → `CL.app.imageError`.
+- X3 M50 has two rim options named identically ("Star-spoke style 1037 M") at different prices — likely a data typo, left alone; option ids differ so the app still works.
+- `bmw_x5_30d`'s `images.full` accidentally points at `bmw_x5_50e-full.jpg`. Fix when real X5 30d artwork exists.
+- Some car image URLs don't resolve; the preview falls back to a styled "Image coming soon" placeholder via the `<img onError>` handler in `OptionsPanel`.

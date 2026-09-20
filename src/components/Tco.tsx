@@ -1,0 +1,196 @@
+import { formatDelta, formatEUR } from "../domain/format.ts";
+import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
+import { computeTaxFor } from "../domain/tax.ts";
+import { taxConfig } from "../domain/taxConfig.ts";
+import { currentCar } from "../domain/currentCar.ts";
+import type { AppState } from "../store/store.tsx";
+import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+
+interface TcoRow {
+  label: string;
+  lease: number;
+  annualTax: number;
+  mtpl: number;
+  kasko: number;
+  insurance: number;
+  fuel: number;
+  maintenance: number;
+  other: number;
+  monthly: number;
+  yearly: number;
+}
+
+function computeConfigured(state: AppState): TcoRow {
+  const car = selectedCar(state);
+  const opts = selectedOptions(state);
+  const price = totalPrice(car, opts, taxConfig);
+  const { monthly } = leaseBreakdown(price, state);
+  const annualTax = computeTaxFor(car, taxConfig.annual);
+  const mtpl = car.mtpl || 0;
+  const kasko = car.kasko || 0;
+  const insurance = mtpl + kasko;
+  const monthlyTotal = monthly + (annualTax + insurance) / 12;
+  return {
+    label: car.name,
+    lease: monthly,
+    annualTax,
+    mtpl,
+    kasko,
+    insurance,
+    fuel: 0,
+    maintenance: 0,
+    other: 0,
+    monthly: monthlyTotal,
+    yearly: monthlyTotal * 12,
+  };
+}
+
+function computeCurrent(): TcoRow {
+  const c = currentCar;
+  const lease = c.monthlyPayment || 0;
+  const annualTax = c.annualTax || 0;
+  const mtpl = c.mtpl || 0;
+  const kasko = c.kasko || 0;
+  const insurance = mtpl + kasko;
+  const fuel = c.fuelPerMonth || 0;
+  const maintenance = c.maintenancePerMonth || 0;
+  const other = c.otherPerMonth || 0;
+  const monthlyTotal =
+    lease + fuel + maintenance + other + (annualTax + insurance) / 12;
+  return {
+    label: c.label || "Current car",
+    lease,
+    annualTax,
+    mtpl,
+    kasko,
+    insurance,
+    fuel,
+    maintenance,
+    other,
+    monthly: monthlyTotal,
+    yearly: monthlyTotal * 12,
+  };
+}
+
+function Line({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex justify-between text-xs">
+      <span className="text-gray-500">{label}</span>
+      <span className="text-gray-700 font-medium">{formatEUR(value)}</span>
+    </div>
+  );
+}
+
+function TcoCard({
+  row,
+  deltaVsMonthly,
+  deltaVsYearly,
+  isConfigured,
+}: {
+  row: TcoRow;
+  deltaVsMonthly: number | null;
+  deltaVsYearly: number | null;
+  isConfigured: boolean;
+}) {
+  const deltaCls = (d: number | null) =>
+    d == null
+      ? ""
+      : d > 0
+        ? "text-red-600"
+        : d < 0
+          ? "text-green-600"
+          : "text-gray-400";
+  return (
+    <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-gray-900">{row.label}</span>
+        {isConfigured ? (
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 uppercase">
+            Configured
+          </span>
+        ) : (
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-700 uppercase">
+            Current
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="p-3 rounded-lg bg-white border border-gray-100">
+          <div className="text-[10px] uppercase tracking-wider text-gray-400">
+            Per month
+          </div>
+          <div className="text-2xl font-extrabold text-gray-900 mt-0.5">
+            {formatEUR(row.monthly)}
+          </div>
+          {deltaVsMonthly != null && (
+            <div className={"text-xs font-semibold mt-0.5 " + deltaCls(deltaVsMonthly)}>
+              {formatDelta(deltaVsMonthly)}/mo vs current
+            </div>
+          )}
+        </div>
+        <div className="p-3 rounded-lg bg-white border border-gray-100">
+          <div className="text-[10px] uppercase tracking-wider text-gray-400">
+            Per year
+          </div>
+          <div className="text-2xl font-extrabold text-gray-900 mt-0.5">
+            {formatEUR(row.yearly)}
+          </div>
+          {deltaVsYearly != null && (
+            <div className={"text-xs font-semibold mt-0.5 " + deltaCls(deltaVsYearly)}>
+              {formatDelta(deltaVsYearly)}/yr vs current
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="pt-2 border-t border-gray-200 space-y-1">
+        <Line label="Lease / loan (€/mo)" value={row.lease} />
+        <Line label="Aastamaks (€/yr)" value={row.annualTax} />
+        <Line label="Liikluskindlustus (€/yr)" value={row.mtpl} />
+        <Line label="Kasko (€/yr)" value={row.kasko} />
+        {row.fuel > 0 && <Line label="Fuel / charging (€/mo)" value={row.fuel} />}
+        {row.maintenance > 0 && (
+          <Line label="Maintenance (€/mo)" value={row.maintenance} />
+        )}
+        {row.other > 0 && <Line label="Other (€/mo)" value={row.other} />}
+      </div>
+    </div>
+  );
+}
+
+export function Tco() {
+  const { state } = useStore();
+  const configured = computeConfigured(state);
+  const current = computeCurrent();
+  const deltaMonthly = configured.monthly - current.monthly;
+  const deltaYearly = configured.yearly - current.yearly;
+
+  return (
+    <div className="mt-6 bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div>
+          <h2 className="text-xl font-semibold text-gray-800">
+            Total Cost of Ownership
+          </h2>
+          <p className="text-xs text-gray-500 mt-1">
+            All recurring costs pro-rated. Edit your current-car numbers in{" "}
+            <code className="text-gray-600">src/domain/currentCar.ts</code>.
+          </p>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <TcoCard
+          row={configured}
+          deltaVsMonthly={deltaMonthly}
+          deltaVsYearly={deltaYearly}
+          isConfigured
+        />
+        <TcoCard
+          row={current}
+          deltaVsMonthly={null}
+          deltaVsYearly={null}
+          isConfigured={false}
+        />
+      </div>
+    </div>
+  );
+}

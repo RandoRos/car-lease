@@ -1,0 +1,188 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  type ReactNode,
+} from "react";
+import type { Car } from "../domain/types.ts";
+import { cars } from "../domain/cars.ts";
+import { presets } from "../domain/presets.ts";
+import { effectiveInterestRate, rates } from "../domain/rates.ts";
+import { optionsForPreset } from "../domain/options.ts";
+import { refreshEuribor } from "../domain/ratesFetch.ts";
+
+export interface AppState {
+  selectedCarId: string;
+  selectedOptionIds: Set<string>;
+  comparePreset: string;
+  failedImages: Record<string, boolean>;
+  downpaymentPercent: number;
+  interestRate: number;
+  residualPercent: number;
+  leaseTerm: number;
+  /** Bumped whenever the live EURIBOR value changes so views re-derive. */
+  ratesVersion: number;
+}
+
+export function selectedCar(state: AppState): Car {
+  return cars.find((c) => c.id === state.selectedCarId) || cars[0];
+}
+
+export function selectedOptions(state: AppState) {
+  const car = selectedCar(state);
+  if (!car.options) return [];
+  return car.options.filter((o) => state.selectedOptionIds.has(o.id));
+}
+
+function idsForPreset(car: Car, presetId: string): Set<string> {
+  const preset = presets.find((p) => p.id === presetId);
+  if (!preset) return new Set();
+  return new Set(optionsForPreset(car, preset).map((o) => o.id));
+}
+
+function initialState(): AppState {
+  const car = cars[0];
+  return {
+    selectedCarId: car.id,
+    selectedOptionIds: idsForPreset(car, "required"),
+    comparePreset: "recommended",
+    failedImages: {},
+    downpaymentPercent: 10,
+    interestRate: effectiveInterestRate(car),
+    residualPercent: 40,
+    leaseTerm: 60,
+    ratesVersion: 0,
+  };
+}
+
+export type Action =
+  | { type: "selectCar"; carId: string }
+  | { type: "applyPreset"; presetId: string }
+  | { type: "setComparePreset"; presetId: string }
+  | { type: "toggleOption"; optionId: string; checked: boolean }
+  | { type: "setGroupOption"; group: string; optionName: string }
+  | { type: "setParam"; key: keyof AppState; value: number }
+  | { type: "resetInterestRate" }
+  | { type: "reset" }
+  | { type: "setImageFailed"; src: string }
+  | { type: "ratesChanged" };
+
+function reducer(state: AppState, action: Action): AppState {
+  switch (action.type) {
+    case "selectCar": {
+      const car = cars.find((c) => c.id === action.carId) || cars[0];
+      // Snap interest to the newly-selected car's dealer spread + EURIBOR.
+      // Slider still overrides freely; changing car resets the what-if.
+      return {
+        ...state,
+        selectedCarId: car.id,
+        interestRate: effectiveInterestRate(car),
+        selectedOptionIds: idsForPreset(car, "required"),
+      };
+    }
+    case "applyPreset": {
+      const car = selectedCar(state);
+      return { ...state, selectedOptionIds: idsForPreset(car, action.presetId) };
+    }
+    case "setComparePreset":
+      return { ...state, comparePreset: action.presetId };
+    case "toggleOption": {
+      const ids = new Set(state.selectedOptionIds);
+      if (action.checked) ids.add(action.optionId);
+      else ids.delete(action.optionId);
+      return { ...state, selectedOptionIds: ids };
+    }
+    case "setGroupOption": {
+      const car = selectedCar(state);
+      const groupOptions = (car.options || []).filter(
+        (o) => o.group === action.group,
+      );
+      let chosen = groupOptions.find((o) => o.name === action.optionName);
+      if (!chosen) chosen = groupOptions.find((o) => o.required);
+      const ids = new Set(state.selectedOptionIds);
+      for (const o of groupOptions) ids.delete(o.id);
+      if (chosen) ids.add(chosen.id);
+      return { ...state, selectedOptionIds: ids };
+    }
+    case "setParam":
+      return { ...state, [action.key]: action.value };
+    case "resetInterestRate":
+      return { ...state, interestRate: effectiveInterestRate(selectedCar(state)) };
+    case "reset":
+      return initialState();
+    case "setImageFailed": {
+      if (state.failedImages[action.src]) return state;
+      return {
+        ...state,
+        failedImages: { ...state.failedImages, [action.src]: true },
+      };
+    }
+    case "ratesChanged":
+      // EURIBOR moved: re-derive the current car's interest rate and bump the
+      // version so rate-dependent views recompute.
+      return {
+        ...state,
+        interestRate: effectiveInterestRate(selectedCar(state)),
+        ratesVersion: state.ratesVersion + 1,
+      };
+    default:
+      return state;
+  }
+}
+
+interface StoreValue {
+  state: AppState;
+  dispatch: React.Dispatch<Action>;
+}
+
+const StoreContext = createContext<StoreValue | null>(null);
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, undefined, initialState);
+
+  // Kick off the async EURIBOR refresh once. When it changes the rate, snap
+  // the current car's interest rate to the new effective value. Silent no-op
+  // on failure — the hardcoded value stays.
+  useEffect(() => {
+    void refreshEuribor(() => dispatch({ type: "ratesChanged" }));
+  }, []);
+
+  // Global hotkeys: 1/2/3 apply presets, R resets everything. Guarded so
+  // typing in an input / dragging a range doesn't hijack keys.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && t.matches?.("input, select, textarea")) return;
+      const presetMap: Record<string, string> = {
+        "1": "required",
+        "2": "recommended",
+        "3": "full",
+      };
+      if (presetMap[e.key]) {
+        dispatch({ type: "applyPreset", presetId: presetMap[e.key] });
+        e.preventDefault();
+      } else if (e.key === "r" || e.key === "R") {
+        dispatch({ type: "reset" });
+        e.preventDefault();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const value = useMemo(() => ({ state, dispatch }), [state]);
+  return <StoreContext value={value}>{children}</StoreContext>;
+}
+
+export function useStore(): StoreValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error("useStore must be used within StoreProvider");
+  return ctx;
+}
+
+// Expose current EURIBOR source/date for the caption (read from the mutable
+// rates object; ratesVersion in state forces re-read after a refresh).
+export { rates };

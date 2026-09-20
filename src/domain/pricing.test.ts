@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import type { Car, CarOption, LeaseParams, Preset } from "./types.ts";
+import {
+  discountedBase,
+  financialsFor,
+  leaseBreakdown,
+  monthlyPayment,
+  totalPrice,
+} from "./pricing.ts";
+import { totalOptionsPrice } from "./options.ts";
+import { taxConfig } from "./taxConfig.ts";
+
+const params: LeaseParams = {
+  downpaymentPercent: 10,
+  interestRate: 4,
+  residualPercent: 40,
+  leaseTerm: 60,
+};
+
+function makeCar(partial: Partial<Car>): Car {
+  return {
+    id: "test",
+    brand: "Test",
+    name: "Test",
+    basePrice: 50000,
+    discount: 0,
+    powertrain: "ice",
+    fuel: "petrol",
+    co2: 0,
+    mass: 0,
+    powerKw: 0,
+    ...partial,
+  };
+}
+
+describe("monthlyPayment (money-factor method)", () => {
+  it("sums depreciation and finance fees", () => {
+    // financed 45000, residual 20000, rate 4%, term 60.
+    // dep = (45000-20000)/60 = 416.6667
+    // fin = (45000+20000)*(4/2400) = 65000*0.0016667 = 108.3333
+    // total ≈ 525.
+    expect(monthlyPayment(45000, 20000, 4, 60)).toBeCloseTo(525, 4);
+  });
+
+  it("returns 0 for a non-positive term", () => {
+    expect(monthlyPayment(45000, 20000, 4, 0)).toBe(0);
+  });
+
+  it("never returns a negative payment", () => {
+    // residual > financed with 0 interest → depreciation negative → clamp 0.
+    expect(monthlyPayment(10000, 30000, 0, 60)).toBe(0);
+  });
+});
+
+describe("leaseBreakdown", () => {
+  it("splits price into downpayment / financed / residual", () => {
+    const b = leaseBreakdown(50000, params);
+    expect(b.downpayment).toBe(5000);
+    expect(b.financed).toBe(45000);
+    expect(b.residual).toBe(20000);
+  });
+});
+
+describe("options pricing + bundling", () => {
+  const opts: CarOption[] = [
+    { id: "c#0", name: "Tier", price: 3000, contains: ["Heated seats"] },
+    { id: "c#1", name: "Heated seats", price: 800 },
+    { id: "c#2", name: "Tow bar", price: 1200 },
+  ];
+
+  it("does not double-charge a bundled option", () => {
+    // Tier (3000) + Tow bar (1200); Heated seats bundled into Tier → skipped.
+    expect(totalOptionsPrice(opts)).toBe(4200);
+  });
+});
+
+describe("totalPrice", () => {
+  it("adds discounted base + options + registration tax", () => {
+    const car = makeCar({ basePrice: 50000, discount: 2000, co2: 100, mass: 2100 });
+    const opts: CarOption[] = [{ id: "c#0", name: "X", price: 1000 }];
+    // regTax: base 150 + 100*5 + (2100-2000)*2 = 150 + 500 + 200 = 850.
+    // total: 48000 + 1000 + 850 = 49850.
+    expect(totalPrice(car, opts, taxConfig)).toBe(49850);
+  });
+
+  it("omits registration tax when no config passed", () => {
+    const car = makeCar({ basePrice: 50000, discount: 2000 });
+    expect(totalPrice(car, [], undefined)).toBe(discountedBase(car));
+  });
+});
+
+describe("financialsFor — no double-count of registration tax", () => {
+  const preset: Preset = {
+    id: "required",
+    label: "Required",
+    includes: (o) => !!o.required || o.price === 0,
+  };
+
+  it("finances reg tax into price but does not re-add it to totalOverTerm", () => {
+    const car = makeCar({
+      basePrice: 50000,
+      discount: 0,
+      co2: 100,
+      mass: 2100,
+      mtpl: 300,
+      kasko: 500,
+      options: [],
+    });
+    const f = financialsFor(car, preset, params, taxConfig);
+
+    // regTax = 850, folded into totalPrice = 50850.
+    expect(f.regTax).toBe(850);
+    expect(f.totalPrice).toBe(50850);
+    expect(f.insurance).toBe(800);
+
+    // totalOverTerm = downpayment + monthly*term + (annualTax + insurance)*years.
+    // It must NOT contain a second regTax term.
+    const years = params.leaseTerm / 12;
+    const expected =
+      f.downpayment + f.monthly * params.leaseTerm + (f.annualTax + f.insurance) * years;
+    expect(f.totalOverTerm).toBeCloseTo(expected, 6);
+  });
+});
