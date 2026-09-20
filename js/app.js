@@ -21,6 +21,7 @@
               <div id="region-summary"></div>
             </div>
           </div>
+          <div id="region-tco"></div>
           <div id="region-comparison"></div>
         </div>
         <div id="region-mobile-bar"></div>
@@ -35,6 +36,7 @@
     document.getElementById("region-model-picker").innerHTML = CL.components.renderModelPicker(state);
     document.getElementById("region-options-panel").innerHTML = CL.components.renderOptionsPanel(state);
     document.getElementById("region-summary").innerHTML = CL.components.renderFinancialSummary(state);
+    document.getElementById("region-tco").innerHTML = CL.components.renderTco(state);
     document.getElementById("region-comparison").innerHTML = CL.components.renderComparison(state);
     document.getElementById("region-mobile-bar").innerHTML = CL.components.renderMobileBar(state);
     CL.components.updateLeaseParams(document.getElementById("region-lease-params"), state);
@@ -57,6 +59,10 @@
         store.set({ comparePreset: el.dataset.preset });
       } else if (action === "reset") {
         CL.state.reset(store);
+      } else if (action === "resetInterestRate") {
+        const state = store.get();
+        const car = CL.state.selectedCar(state);
+        store.set({ interestRate: CL.data.effectiveInterestRate(car) });
       }
     });
 
@@ -116,5 +122,17 @@
     // subscribe() fires the callback once immediately with current state,
     // which paints the other regions on mount.
     store.subscribe(rerender);
+
+    // Kick off an async EURIBOR refresh. If it changes the rate (usually
+    // does the first time — hardcoded default is stale), snap the current
+    // car's interest rate to the new effective value so the UI reflects it.
+    // Silent no-op on failure — the hardcoded value stays.
+    if (CL.lib.refreshEuribor) {
+      CL.lib.refreshEuribor(() => {
+        const s = store.get();
+        const car = CL.state.selectedCar(s);
+        store.set({ interestRate: CL.data.effectiveInterestRate(car) });
+      });
+    }
   });
 })(window.CarLease);

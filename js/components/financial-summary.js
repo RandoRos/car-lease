@@ -7,6 +7,19 @@
     const totalOptionsPrice = CL.lib.totalOptionsPrice(opts);
     const regTax = CL.lib.computeTaxFor(car, CL.data.taxConfig.registration);
     const annualTax = CL.lib.computeTaxFor(car, CL.data.taxConfig.annual);
+    const mtpl = car.mtpl || 0;
+    const kasko = car.kasko || 0;
+    const insurance = mtpl + kasko;
+    const currentMtpl = CL.data.currentCar.mtpl || 0;
+    const currentKasko = CL.data.currentCar.kasko || 0;
+    const currentInsurance = currentMtpl + currentKasko;
+    const mtplDelta = mtpl - currentMtpl;
+    const kaskoDelta = kasko - currentKasko;
+    const insuranceDelta = insurance - currentInsurance;
+    const deltaClsLight = (d) =>
+      d > 0 ? "text-red-400" : d < 0 ? "text-green-400" : "text-gray-500";
+    const deltaClsMuted = (d) =>
+      d > 0 ? "text-red-300" : d < 0 ? "text-green-300" : "text-gray-500";
     // Total that drives the lease calc includes the one-off registration
     // tax — it's financed alongside the car, so it's part of the "final
     // price" the lessee pays.
@@ -86,6 +99,35 @@
             <div class="flex justify-between items-center text-xs text-gray-500">
               <span>Based on ${car.co2} g/km CO₂ · ${car.mass} kg</span>
               <span>vs ${formatEUR(CL.data.baseline.annualTax)} now</span>
+            </div>
+          </div>
+
+          <div class="mt-6 pt-6 border-t border-gray-700 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-gray-300 font-semibold text-base flex items-center gap-2">
+                Kindlustus
+              </span>
+              <div class="flex items-baseline gap-2">
+                <span class="font-medium">${formatEUR(insurance)}<span class="text-gray-500 text-xs">/yr</span></span>
+                <span class="text-xs font-semibold ${deltaClsLight(insuranceDelta)}">${formatDelta(insuranceDelta)}</span>
+              </div>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span class="text-gray-400">Liikluskindlustus (MTPL)</span>
+              <div class="flex items-baseline gap-2">
+                <span class="text-gray-300">${formatEUR(mtpl)}<span class="text-gray-500">/yr</span></span>
+                <span class="font-semibold ${deltaClsMuted(mtplDelta)}">${formatDelta(mtplDelta)}</span>
+              </div>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span class="text-gray-400">Kasko</span>
+              <div class="flex items-baseline gap-2">
+                <span class="text-gray-300">${formatEUR(kasko)}<span class="text-gray-500">/yr</span></span>
+                <span class="font-semibold ${deltaClsMuted(kaskoDelta)}">${formatDelta(kaskoDelta)}</span>
+              </div>
+            </div>
+            <div class="flex justify-between items-center text-xs text-gray-500">
+              <span>vs ${formatEUR(currentInsurance)}/yr now (${formatEUR(currentMtpl)} MTPL · ${formatEUR(currentKasko)} kasko)</span>
             </div>
           </div>
 

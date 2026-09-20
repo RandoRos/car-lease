@@ -30,11 +30,18 @@
           <div>
             <div class="flex justify-between mb-2">
               <label class="block text-sm font-medium text-gray-700">Interest Rate</label>
-              <span class="font-bold text-blue-600"><span data-live="interestRate">${state.interestRate.toFixed(1)}</span>%</span>
+              <span class="font-bold text-blue-600"><span data-live="interestRate">${state.interestRate.toFixed(2)}</span>%</span>
             </div>
             <input type="range" data-action="setParam" data-key="interestRate"
-              value="${state.interestRate}" min="1" max="10" step="0.1"
+              value="${state.interestRate}" min="1" max="10" step="0.05"
               class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600" />
+            <div class="text-xs text-gray-400 mt-1 flex items-center justify-between gap-2">
+              <span data-live="interestRateBreakdown"></span>
+              <button type="button" data-action="resetInterestRate"
+                class="hidden text-blue-600 hover:underline font-medium" data-live-visible="showResetInterest">
+                Reset to live
+              </button>
+            </div>
           </div>
 
           <div>
@@ -71,16 +78,42 @@
     const price = CL.lib.totalPrice(car, opts, CL.data.taxConfig);
     const { downpayment, residual } = CL.lib.leaseBreakdown(price, state);
 
+    const liveRate = CL.data.effectiveInterestRate(car);
+    const baseRate = car.baseRate;
+    const eur = CL.data.rates.euribor3m;
+    const eurSource = CL.data.rates.euribor3mSource || "hardcoded";
+    const eurDate = CL.data.rates.euribor3mUpdated || "?";
+    // Small tolerance — floating-point roundoff shouldn't hide the reset btn.
+    const overridden = Math.abs(state.interestRate - liveRate) > 0.005;
+    const breakdown = baseRate != null
+      ? `Auto: ${baseRate.toFixed(2)}% + EURIBOR 3M ${eur.toFixed(2)}% (${eurSource}, ${eurDate}) = ${liveRate.toFixed(2)}%${overridden ? " (overridden)" : ""}`
+      : `Manual (car has no baseRate)`;
+
     const live = {
       downpaymentPercent: String(state.downpaymentPercent),
       downpaymentAmount: formatEUR(downpayment),
-      interestRate: state.interestRate.toFixed(1),
+      interestRate: state.interestRate.toFixed(2),
+      interestRateBreakdown: breakdown,
       residualPercent: String(state.residualPercent),
       residualAmount: formatEUR(residual),
     };
     root.querySelectorAll("[data-live]").forEach((el) => {
       const v = live[el.getAttribute("data-live")];
       if (v != null) el.textContent = v;
+    });
+    const resetBtn = root.querySelector('[data-live-visible="showResetInterest"]');
+    if (resetBtn) resetBtn.classList.toggle("hidden", !overridden || baseRate == null);
+    // Sliders don't re-render across state changes, so their DOM .value can
+    // drift from state (e.g. selecting a car resets interestRate). Reconcile
+    // any input the user isn't actively dragging.
+    root.querySelectorAll('input[data-action="setParam"]').forEach((el) => {
+      if (document.activeElement === el) return;
+      const key = el.dataset.key;
+      const stateVal = state[key];
+      if (stateVal == null) return;
+      const domVal = Number(el.value);
+      if (Number.isFinite(domVal) && Math.abs(domVal - stateVal) < 1e-6) return;
+      el.value = String(stateVal);
     });
   };
 })(window.CarLease);

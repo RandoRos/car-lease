@@ -39,6 +39,9 @@
       co2: 65,
       mass: 2710,
       powerKw: 220,
+      mtpl: 0, // €/yr — fill in from your insurance quote
+      kasko: 0, // €/yr — fill in from your insurance quote
+      baseRate: 1.85, // dealer interest spread in percent — effective rate = baseRate + EURIBOR 3M
       images: {
         required:
           "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331cqgv2Z7d7DEsHS9uAqsr%25P61U39IjAEKU9ZG19mwapPeqKe16l9iswTsFYrirxl5jAvmZ7dgMujNRUQvwFrDwCGy2os4NwwqH2BDFRQgBbpT2aKJfXRTVcwL9cvwJL5kIVJ9qIbABK7K4AxnHSMfzH1boIjeEeKIfl6gX4UOahE4rDrlE2hFVonzghJHFlFmtou%25KXKMYHSfWQWcD%25V1PaXVqfNEbnQ5V10s9OaNoE4riInRascZwBO5wrxRteJ2gZ857Mu1vRUgChZB35GvloRsUgp2XH5pav6jQ%25gEt2YDafv0Zjmqn12WGDyLOEjmuqTJIsD8yL3uBrqUQJdSeZLGJuzVMRJ0jSkNh5EkTVA0ogsUkNF4Hvrbm0Kc%252Z9T4WxfjRN2cP81D6JAxbUEqYtN89GsLm7BUiprJymRGw6ZuTneptYRSY0c67m5VmHEYCygNyOomlTv0TceyX3243xZTQdjcdX13azDxzhcdnkq8ko7zOALUBykkIFJGe2CABNSvqJunlO30iyMV7sYlvAEKCpL0UOOPox1qjn3DXYuqCl19%25UsDOPFa2VGqTMuAvHWpHAms8L2OByXq3fbYGOHRL10tq3D%25JE47BdqfML8mzB1",
@@ -110,6 +113,9 @@
       co2: 177,
       mass: 2625,
       powerKw: 293,
+      mtpl: 0, // €/yr — fill in from your insurance quote
+      kasko: 0, // €/yr — fill in from your insurance quote
+      baseRate: 1.85, // dealer interest spread in percent — effective rate = baseRate + EURIBOR 3M
       images: {
         required:
           "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331cqgv2Z7d7DEsHS9uAqsr%25P61U39IjAEKU9ZG19mwapPeqKe16l9iswTsDqRArxl5jAvmZ7dgMyDWRUQvwFrDwCGy2os4NwwqH2BDFRQgBbpT2aKJfXRTVcwL9cvwJL5kIVJ9qIbABK7K4AxnHSMfzH1boIjeEeKIfl6gX4UOahE4rDrlE2hFVonzghJHFlFmtou%25KXKyBHSfWQWhm%25V1PaXVqfNEbnQpy10s9OaNoE4riInRascZwBO5vrxRteIgDZ857MujvRUgChSE25GvloVGegp2XHNR9v6jQ%250Bg2YDaf4OLjmqn1cI9DyLOEjVuqTJIsDfWL3uBrq26JdSeZLj3uzVMRJzXSkNh5u2OVA0ogS6qNF4HvVYA0Kc%252Nlz4Wxfj0wYcP81D4drxbUEqc6x89GsLxz8UiprJ2iWGw6Zuj3iptYRSD0y67m5VqQKYCygNLaImlTv0JnbyX324uYiTQdjcFU73azDxK9Qdnkq8WemzOALUPMrkIFJGbPSABKup91ZFeWS6ilEKMPVY1wOWhbNmEpOPo90ysIIbHi4TrD99%25wc3ZyLiftxdRUVw178z5lJtECUkCKP7slGAlS4CrXpFX2ulZQ6KQPqXRaYWab8Q5nmPnR0agOybOJPnvIT9jlOO2B3iDvlIjedwq2hBDMztLj8eqhk7JDiMLWFmdkAj5DOP4tuKZ8X5mMxoRCzPtDD%25VicdTjO3gXAdR5c10t83D%25h2yK7dnuAMmNHCNMQ8wzyDLagdO4fX7DNpzcPrdO30kxbZLId4uzwQBLc",
@@ -183,6 +189,9 @@
       co2: 58,
       mass: 2730,
       powerKw: 220,
+      mtpl: 0, // €/yr — fill in from your insurance quote
+      kasko: 0, // €/yr — fill in from your insurance quote
+      baseRate: 1.85, // dealer interest spread in percent — effective rate = baseRate + EURIBOR 3M
       images: {
         required:
           "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331cqgv2Z7d7DEsHS9uAqsr%25P61U39IjAEKU9ZG19mwapPeqKe16l9iswTsDRRArxlpKAuhFqIbKjDpRUQvqKjT5lk2oVq4gpnj7WRL7X63D%25Zx477JfDMLWgn2MiYdDOPSEagd087uw8j7SuvFe0SwJeiKMPlPxKUIfNoEAfsi%25eqhrhPeEQm2axpBOHrxRLRQrDHW0%25IA2HSfWQWTC%25V1PaPoyfNEbnQNL10s9Oa6TE4riIn0HscZwBO5nrxRteIg2Z857MujvRUgChSrK5GvloVNdgp2XH5rGv6jQ%25g6Y2YDafv06jmqn12WGDyLOEjSDqTJIsDySL3uBrqUTJdSeZLGauzVMRJpuSkNh5u4DVA0ogsUkNF4HvrDx0Kc%252Z9y4WxfjRi3cP81D50zxbUEqYuF89GsLmeKUiprJyC4Gw6ZuTlMptYRS3Xo67m5Vd%259YCygNzd2mlTv0keHyX324AbMTQdjce0s3azDxzG6dnkq8krgzOALUAoskIFJGF6fABKupKYjFeWS6WB5KMPVYPE6WhbNmbsnPo90y%25JnbH8cLV04MOhFUwmDoagdOLb5inTNUmhhtE6wzXtb7GqmA89R7BzcNhO%255eqKoVnb4gildr2X9c8U0KEcayVFbXMw1peLB9lOD05GaHKVZfNYGWHR",
@@ -263,108 +272,9 @@
       co2: 159,
       mass: 2510,
       powerKw: 190,
-      cropWidth: 110,
-      cropAnchor: "left",
-      images: {
-        required:
-          "https://media.oneweb.mercedes-benz.com/images/dynamic/europe/EE/254356/807/iris.webp?q=COSY-EU-100-1713d0VXqaWFqtyO67PobzIr3eWsrrCsdRRzwQZQ9vZbMw3SGtxa2tsd1JpcUfwFuXGEZT3J0l30fOB2Ng1bApjkbI5uV6JQC3qSpkzNRmdm7jZ6qhKVFKF%25vq9UTyLRDGfYaxWoErH1dItn8wfQ2oiZEqpM4FlRjTg926n6PDpSlSeWiKItsd4ZdcUfgMqXGEPJjJ0leOxOB2KrqbApvnpI5uL42QC3asWkzNHUum7j8cohKVi%25F%25vq4ylyLRgYFYax%25XqrH1yC%25n8wYhfoiZB5oM4FAC2Tg95hV6PDCrsSeWz03tsd7kTcUfi%251XGE4aVJ0lgDfOB2PSObApetCI5usQJQC3UkTkzNGLwm7j0aohKVBHh%25vqA8ayLR5i2YaxCtqrH1qJdn8wROcoiZx6YM4F1QrTg9Uv26PDG%25bSeW0yStsdBY%25cUfAyYXOc6VRjUkrH1CIdn8w5zhoiZHiZM4F84uTg9it96PD4cmSeWgyWtsdPZVcUfey3XGEsCqJ0lwYhOB2ZgcbAp5nyI5uC5xQC3zCOkzN7Pbm7jKGDhKUWP3IrZxD%25WLqzAftVS%25qjuauQFQ0ZzKG1BZeEsRrbP76&POV=BE320%2CPZM&cp=KgoHmN1DAjqzC91Kd39CJQ&BKGND=9&IMGT=W27&crop=50,100,1900,850",
-        recommended:
-          "https://media.oneweb.mercedes-benz.com/images/dynamic/europe/EE/254356/807/iris.webp?q=COSY-EU-100-1713d0VXqaWeqtyO67PobzIr3eWsrrCsdRRzwQZgZGZbMw3SGtxa2tsd1JpcUfwFuXGEZT3J0l34lOB2Ng1bApjkyI5uVmJQC3qhQkzNRtbm7jxc3hKV1bW%25vqwylyLRDc1YaxWX9rH1dHdn8wf8xoiZEiIM4FlCJTg92z36PDp7lSeWuXjtsd3YQcUfNrqXGEj9RJ0lVDZOB2qbcbApRIVI5uG5IQC30grkzNBPxm7jAG1hKV5YV%25vqCuqyLRzQfYax7rWrH1Knln8wsOfoiZUbXM4FGIFTg90gE6PDB7FSeWAaRtsd5HDcUfCrkXGEzJmJ0l7OZOB2KbnbApvooI5uO42QC3bX1kzN4Pkm7jgeFhKVPXE%25vqeIkyLRsQHYaxU4drH1Gc%25n8w7O3oiZKiEM4FvC2Tg9Lt26PDa%25bSeWHw9tsd8otcUfiM0XGE4JSJ0lgOrOB2PzqbApe7yI5usKIQC3Uv3kzNGLKm7j0afhKVBTN%25vqNt9yLRjc6YaxVohrH1qO%25n8wPzfoiZekXM4FsmMTg9Uhk6PDGmhSc6o3juPb%25vqBJ9yLR0OEYaxvaprH1LBOn8wazcoiZH7pM4F8SjTg9itk6PD4%25DSeWgyjtsdP%25ucUfe5RXGE1ymJ0lwevOB2Ar%25bAp5ARI5uC5MQC3zgOkzN7PKm7jKGDhKVvYW%25vGdeNQnF1WydaR75EcqtyRV3H3k9kBF7v0wAFslUxnIeKS&POV=BE320%2CPZM&cp=KgoHmN1DAjqzC91Kd39CJQ&BKGND=9&IMGT=W27&crop=50,100,1900,850",
-        full: "https://media.oneweb.mercedes-benz.com/images/dynamic/europe/EE/254356/807/iris.webp?q=COSY-EU-100-1713d0VXqrWeqtyO67PobzIr3eWsrrCsdRRzwQZg9pZbMw3SGtxa2tsd1JpcUfwFuXGEZT3J0l3YhOB2NgObApjPwI5uVmYQC3qhOkzNR%25km7jxcIhKV1pL%25vqwIdyLRZY2YaxF4hrH19gOn8wfOFoiZEbdM4Fl4lTg92gZ6PDpPmSeWuKItsd3vVcUfNLuXGEjbRJ0lVohOB2qM1bApRdwI5uxfDQC31kOkzNwmxm7jA7mhKV5sM%25vqCUZyLRzAFYax7oxrH1Kj1n8wvh2oiZLMIM4FGIlTg90QO6PDBP6SeWAe2tsd5vDcUfC81XGEzidJ0l7IAOB2KM%25bApvIyI5uLQDQC3akTkzNH66m7jQe3hKVkbF%25vqeU%25yLRsGWYaxUbprH1Gm%25n8w0h4oiZB%25lM4FAs2Tg95bT6PDakqSeWHeutsd8vNcUfi8jXGE4bjJ0lgohOB2PWEbApetbI5usczQC3UkOkzNGm6m7j0aZhKVBHM%25vqA8%25yLR5iRYaxC48rH1zgun8w7XxoiZxbEM4F1IJTg9wtn6PDZmoSeW0autsdBYQcUfArcXGE5nYJ0lCrnOIJtR1q0hoiZ7kEM4Fzm3Tg9igV6PD47pSeWgKhtsdPHQcUfeO1XGEsbYJ0lUolOB2GM1bAp0MMI5uBTLQC3ATxkzN5aSm7jd6ohKVf5R%25vqLtTyLRaLDYaxHaJrH18B%25n8wiA4oiZ47ZM4FgKuTg9Pt36PKNCZnX2f3SNsW4HVmDkSW9wUwopoL24PvEa2zq7dXrCgQ&POV=BE320%2CPZM&cp=KgoHmN1DAjqzC91Kd39CJQ&BKGND=9&IMGT=W27&crop=50,100,1900,850",
-      },
-      options: [
-        ...paintOptions(),
-        {
-          name: "AMG Line Sport pakett",
-          price: 4018,
-          recommended: true,
-          description:
-            'AMG-stiilis välimus, AMG-stiilis sisemus, Sportrool, AMG-stiilis 19" kergmetallveljed',
-        },
-        {
-          name: "Night pakett",
-          price: 1017,
-          recommended: true,
-          description:
-            "Mustad peeglid, mustad katusereelingud, mustad aknaraamid, toonitud klaasid",
-        },
-        {
-          name: "Advanced Plus",
-          price: 2548,
-          group: "mbPackage",
-          description:
-            "Elektriliselt reguleeritavad mäludega esiistmed ja välispeeglid, Pimenurga abisüsteem, premium nav",
-        },
-        {
-          name: "Premium",
-          price: 5878,
-          group: "mbPackage",
-          recommended: true,
-          contains: ["Comfort plus pakett"],
-          description:
-            "DIGITAL LIGHT tuled, KEYLESS-GO mugavuspakett, akustiline klaas, 360 kaamera",
-        },
-        {
-          name: "Premium Plus",
-          price: 10862,
-          group: "mbPackage",
-          contains: [
-            "Comfort plus pakett",
-            "Klaasist panoraamkatus",
-            "Burmester® 3D helisüsteem",
-          ],
-          description:
-            "Klaasist panoraamkatus, Head-up display, 4-tsooniline kliimaseade, Burmester® 3D helisüsteem",
-        },
-        {
-          name: "Comfort plus pakett",
-          price: 1178,
-          required: true,
-          description:
-            "KEYLESS-GO võtmeta avamis- ja käivitussüsteem, Pagasiruumi puutevaba avamine",
-        },
-        {
-          name: "Talvepakett",
-          price: 384,
-          required: true,
-          description: "Roolisoojendus, klaasipesuri soojendus",
-        },
-        {
-          name: '20" AMG kergmetallveljed',
-          price: 1178,
-          group: "rims",
-          recommended: true,
-        },
-        {
-          name: '20" AMG mustad kergmetallveljed',
-          price: 1426,
-          group: "rims",
-        },
-        { name: "Klaasist panoraamkatus", price: 1761 },
-        {
-          name: "ARTICO kunstnahast nappa välimusega armatuurlaud",
-          price: 570,
-          required: true,
-        },
-        {
-          name: "Burmester® 3D helisüsteem",
-          description: "3D helisüsteem, 15 kõlariga, 710W",
-          price: 1252,
-          recommended: true,
-        },
-      ],
-    },
-    {
-      id: "mb_glcc_300e",
-      brand: "Mercedes-Benz",
-      name: "Mercedes GLC Coupe 300e 4MATIC",
-      basePrice: 84072,
-      discount: 13660,
-      powertrain: "phev",
-      fuel: "phev",
-      co2: 47,
-      mass: 2830,
-      powerKw: 230,
+      mtpl: 0, // €/yr — fill in from your insurance quote
+      kasko: 0, // €/yr — fill in from your insurance quote
+      baseRate: 1.99, // dealer interest spread in percent — effective rate = baseRate + EURIBOR 3M
       cropWidth: 110,
       cropAnchor: "left",
       images: {
@@ -467,6 +377,9 @@
       co2: 73,
       mass: 3200,
       powerKw: 360,
+      mtpl: 0, // €/yr — fill in from your insurance quote
+      kasko: 0, // €/yr — fill in from your insurance quote
+      baseRate: 1.85, // dealer interest spread in percent — effective rate = baseRate + EURIBOR 3M
       images: {
         required:
           "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331cqgv2Z7d7DEsHS9uAqsr%25P61U39IjAEKU9ZG19mwapPeqKe16l9iswTsDcMarxlpKAuhFqIbKjDpRUQvqKjT5lk2o3LPgpnj7WRL7X63D%25Zx477fiHMLWgn2MiYdDOPSEagd087uw8j7SuvFe0SwJeiKMPlPxKUIfNoEAfsi%25eqhrhPeEQm2axpBOHrxRLRQrDHW0%25IA2HSfWQWTC%25V1PaPoyfNEbnbVb10s9Oa0JE4riInM0scZwBOmdrxRteIcOZ857MBvIRUgChe2R5GvloVqjgp2XHNrDv6jQ%250Zk2YDaf4YQjmqn1cInDyLOEj%25KqTJIsDvWL3uBrq2TJdSeZLctuzVMRJvFSkNh5u1CVA0ogSEZNF4HvViN0Kc%252NF84Wxfj0KKcP81D43WxbUEqcdo89GsLxz8UiprJ8Y0Gw6Zuj3iptYRSD0y67m5VqQ5YCygNLaAmlTv0JnPyX324uO9TQdjcSms3azDxKGCdnkq8WiazOALUPMykIFJGbhZABKup9o5FeWS6ivnKMPVYwi0WhbNmtrgPo90y7aZbHi4TrYB9%25wc3ZmiiftxdRMMw178z5JttECUkgF87slGAvKMCrXpFXP9lZQ6KQNxXRaYWaDVQ5nmPn9JagOybOiGnvIT9IBSO2B3iBvxIjedweViBDMztMNReqhk7JnMMLWFmdkAj5DOPMtIxZ8X5mMxoRCzPtDD%25ViHQs%25MfbYtnWhcfvQFzD5Jx2YIqdRMA8oEX0GshFWPkIVFZ7dOMsjHS92mvhE56kxbZLId4uzwbBLc",
@@ -494,6 +407,9 @@
       co2: 196,
       mass: 2950,
       powerKw: 219,
+      mtpl: 0, // €/yr — fill in from your insurance quote
+      kasko: 0, // €/yr — fill in from your insurance quote
+      baseRate: 1.85, // dealer interest spread in percent — effective rate = baseRate + EURIBOR 3M
       images: {
         required:
           "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331cqgv2Z7d7DEsHS9uAqsr%25P61U39IjAEKU9ZG19mwapPeqKe16l9iswTsDcMarxlpKAuhFqIbKjDpRUQvqKjT5lk2o3LPgpnj7WRL7X63D%25Zx477fiHMLWgn2MiYdDOPSEagd087uw8j7SuvFe0SwJeiKMPlPxKUIfNoEAfsi%25eqhrhPeEQm2axpBOHrxRLRQrDHW0%25IA2HSfWQWTC%25V1PaPoyfNEbnbVb10s9Oa0JE4riInM0scZwBOmdrxRteIcOZ857MBvIRUgChe2R5GvloVqjgp2XHNrDv6jQ%250Zk2YDaf4YQjmqn1cInDyLOEj%25KqTJIsDvWL3uBrq2TJdSeZLctuzVMRJvFSkNh5u1CVA0ogSEZNF4HvViN0Kc%252NF84Wxfj0KKcP81D43WxbUEqcdo89GsLxz8UiprJ8Y0Gw6Zuj3iptYRSD0y67m5VqQ5YCygNLaAmlTv0JnPyX324uO9TQdjcSms3azDxKGCdnkq8WiazOALUPMykIFJGbhZABKup9o5FeWS6ivnKMPVYwi0WhbNmtrgPo90y7aZbHi4TrYB9%25wc3ZmiiftxdRMMw178z5JttECUkgF87slGAvKMCrXpFXP9lZQ6KQNxXRaYWaDVQ5nmPn9JagOybOiGnvIT9IBSO2B3iBvxIjedweViBDMztMNReqhk7JnMMLWFmdkAj5DOPMtIxZ8X5mMxoRCzPtDD%25ViHQs%25MfbYtnWhcfvQFzD5Jx2YIqdRMA8oEX0GshFWPkIVFZ7dOMsjHS92mvhE56kxbZLId4uzwbBLc",
@@ -521,6 +437,9 @@
       co2: 0,
       mass: 2500,
       powerKw: 220,
+      mtpl: 0, // €/yr — fill in from your insurance quote
+      kasko: 89,
+      baseRate: 1.39, // Tesla financing spread, lower than dealer average
       cropWidth: 150,
       cropAnchor: "center",
       images: {

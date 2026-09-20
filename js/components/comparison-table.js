@@ -77,6 +77,9 @@
           <td class="py-3 px-3 align-middle text-right text-gray-600 whitespace-nowrap">
             ${formatEUR(row.fin.annualTax)}<span class="text-gray-400 text-xs">/yr</span>
           </td>
+          <td class="py-3 px-3 align-middle text-right whitespace-nowrap ${row.fin.insurance === 0 ? "text-gray-300" : "text-gray-600"}">
+            ${formatEUR(row.fin.insurance)}<span class="text-gray-400 text-xs">/yr</span>
+          </td>
         </tr>
       `;
       })
@@ -101,6 +104,7 @@
                   <th class="py-2 px-3 font-semibold">Total over term</th>
                   <th class="py-2 px-3 font-semibold text-right whitespace-nowrap">Reg. tax</th>
                   <th class="py-2 px-3 font-semibold text-right whitespace-nowrap">Annual</th>
+                  <th class="py-2 px-3 font-semibold text-right whitespace-nowrap">Insurance</th>
                 </tr>
               </thead>
               <tbody>${bodyRows}</tbody>
@@ -108,7 +112,7 @@
           </div>
           <p class="text-xs text-gray-400 mt-3">
             All figures at current lease terms (${state.downpaymentPercent}% down · ${state.interestRate.toFixed(1)}% · ${state.residualPercent}% residual · ${state.leaseTerm} mo).
-            &ldquo;Total over term&rdquo; = downpayment + all monthly payments + one-off registration tax + annual tax across the term.
+            &ldquo;Total over term&rdquo; = downpayment + all monthly payments + one-off registration tax + (annual tax + insurance) across the term.
           </p>
         </div>
       </div>

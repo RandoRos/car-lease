@@ -27,9 +27,4 @@
     },
   };
 
-  // Reference values (user's current deal) shown as delta baselines.
-  CL.data.baseline = {
-    annualTax: 245,
-    monthlyPayment: 614,
-  };
 })(window.CarLease);

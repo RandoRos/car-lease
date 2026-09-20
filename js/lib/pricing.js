@@ -48,14 +48,21 @@
   // Full financial picture for a car at a given preset (comparison table).
   // Reg tax is baked into `price` (financed alongside the car), so it's not
   // added separately to totalOverTerm — otherwise it'd double-count.
+  // MTPL (liikluskindlustus) + kasko are user-supplied annual costs on the
+  // car object; either can be omitted (defaults to 0) so unpopulated cars
+  // don't skew the total.
   function financialsFor(car, preset, params, taxConfig) {
     const optionsPrice = CL.lib.optionsPriceFor(car, preset);
     const regTax = CL.lib.computeTaxFor(car, taxConfig.registration);
     const price = discountedBase(car) + optionsPrice + regTax;
     const { downpayment, monthly } = leaseBreakdown(price, params);
     const annualTax = CL.lib.computeTaxFor(car, taxConfig.annual);
+    const mtpl = car.mtpl || 0;
+    const kasko = car.kasko || 0;
+    const insurance = mtpl + kasko;
+    const years = params.leaseTerm / 12;
     const totalOverTerm =
-      downpayment + monthly * params.leaseTerm + annualTax * (params.leaseTerm / 12);
+      downpayment + monthly * params.leaseTerm + (annualTax + insurance) * years;
     return {
       optionsPrice,
       totalPrice: price,
@@ -63,6 +70,9 @@
       monthly,
       regTax,
       annualTax,
+      mtpl,
+      kasko,
+      insurance,
       totalOverTerm,
     };
   }

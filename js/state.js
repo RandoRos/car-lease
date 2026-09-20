@@ -51,7 +51,14 @@
   };
 
   CL.state.selectCar = (store, carId) => {
-    store.set({ selectedCarId: carId });
+    const car = CL.data.cars.find((c) => c.id === carId) || CL.data.cars[0];
+    // Reset the interest rate to the newly-selected car's dealer spread +
+    // current EURIBOR. Slider still overrides freely; changing car snaps
+    // back to the live number so what-ifs don't stick across models.
+    store.set({
+      selectedCarId: carId,
+      interestRate: CL.data.effectiveInterestRate(car),
+    });
     CL.state.resetOptions(store);
   };
 
@@ -94,7 +101,7 @@
     comparePreset: "recommended",
     failedImages: {},
     downpaymentPercent: 10,
-    interestRate: 4.0,
+    interestRate: CL.data.effectiveInterestRate(CL.data.cars[0]),
     residualPercent: 40,
     leaseTerm: 60,
   });

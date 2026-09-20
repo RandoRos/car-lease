@@ -52,11 +52,18 @@ Each car:
   powertrain: "ice" | "phev" | "ev",   // controls mass tax threshold
   fuel: "petrol" | "diesel" | "phev" | "electric",  // controls fuel badge
   co2, mass, powerKw,
+  mtpl?, kasko?,                       // annual € — manual, defaults to 0
   cropWidth?, cropAnchor?,             // preview image cropping — see below
   images: { required, recommended, full },
   options: [ ... ],
 }
 ```
+
+`mtpl` (Liikluskindlustus, mandatory liability) and `kasko` (comprehensive) are hand-filled annual quotes — the app makes no API calls. Both default to 0 when unset. They're summed into `insurance` on the financial row, shown in the Kindlustus block of the summary and the Insurance column of the comparison table, and added pro-rated across the term to `totalOverTerm`.
+
+`baseRate` (percent) is the dealer's fixed spread on top of EURIBOR (Tesla ~1.39, BMW/Merc typically ~1.99). The **effective interest rate** for a car is `baseRate + CL.data.rates.euribor3m`, computed by `CL.data.effectiveInterestRate(car)` in [js/data/rates.js](js/data/rates.js). Selecting a car sets `state.interestRate` to that number; the interest slider is still free to drag as a what-if override, and a "Reset to live" affordance appears next to it when the current value diverges from the auto-computed rate.
+
+The `euribor3m` field starts from a hardcoded value in `rates.js`, then [js/lib/rates-fetch.js](js/lib/rates-fetch.js) tries to overwrite it live from the ECB SDW REST API (`data-api.ecb.europa.eu`, series `FM.D.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`, returns SDMX-JSON) on page load. Result is cached in `localStorage` for 12 hours under key `carlease:euribor3m`. If the fetch fails (CORS drift, offline, series renamed), the hardcoded value stays and `CL.data.rates.euribor3mSource` reads `"hardcoded (fetch failed)"` — the caption under the slider shows the current source + observation date so you can tell live from stale. When the live value arrives, `app.js` re-derives the current car's interest rate so the slider reflects it.
 
 Every option gets a stable `id = "<carId>#<index>"` assigned at load time (bottom of `cars.js`) so state can track selections as `Set<string>` instead of by reference. **Reordering options in a car's array invalidates their ids** — fine here (no persistence), just be aware.
 
@@ -109,7 +116,11 @@ Mass threshold is powertrain-dependent: `ice: 2000kg, phev: 2200kg, ev: 2400kg`.
 
 Registration tax is included in [totalPrice()](js/lib/pricing.js#L22-L26) so it's part of the financed amount, downpayment %, and residual %. Do NOT also add it to `totalOverTerm` in [financialsFor()](js/lib/pricing.js#L51-L68) — that would double-count. Annual tax is added pro-rated to `totalOverTerm`.
 
-Baseline (user's current deal) for delta display: `{annualTax: 245, monthlyPayment: 614}`. Bump it in `tax.js` when the reference deal changes.
+Baseline (user's current deal) for delta display lives in [js/data/current-car.js](js/data/current-car.js). That file also holds `CL.data.currentCar` — a full-shape "what I pay today" record (lease payment, tax, MTPL, kasko, fuel, maintenance, other) consumed by the Total Cost of Ownership section ([js/components/total-cost.js](js/components/total-cost.js)). A back-compat alias `CL.data.baseline` is still exported from the same file so the summary + mobile-bar delta lines keep working; drop it once those components are migrated to read `currentCar` directly.
+
+## Total Cost of Ownership
+
+The TCO section renders two cards side-by-side — configured car vs current car — both showing per-month and per-year totals with a delta. Configured-side math sums `lease monthly + (annualTax + mtpl + kasko) / 12`; current-side sums the same plus explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth` fields on `currentCar`. Fuel/maintenance aren't modelled per-configured-car yet — if you want them, add fields to the car object and extend `computeConfigured` in `total-cost.js`.
 
 ## Common tasks
 
