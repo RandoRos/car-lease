@@ -32,6 +32,9 @@ export interface Car {
   id: string;
   brand: string;
   name: string;
+  /** Hide this car from the model picker and comparison without deleting it.
+   * Filtered out by `activeCars` in domain/cars.ts. */
+  disabled?: boolean;
   basePrice: number;
   discount: number;
   powertrain: Powertrain;
@@ -43,8 +46,13 @@ export interface Car {
   baseRate?: number;
   /** Liikluskindlustus (mandatory liability), annual €. Defaults to 0. */
   mtpl?: number;
-  /** Kasko (comprehensive), annual €. Defaults to 0. */
+  /** Kasko (comprehensive), MONTHLY €. Defaults to 0. Ignored when
+   * `kaskoOffers` is set — then the monthly kasko is the average of the
+   * offers. Annual kasko = monthly × 12. See domain/insurance.ts. */
   kasko?: number;
+  /** Multiple kasko quotes as MONTHLY €. The app averages them; the mean is
+   * the monthly kasko and feeds insurance / TCO / totalOverTerm (× 12). */
+  kaskoOffers?: number[];
   /** Preview image crop width — number (percent) or CSS width string. */
   cropWidth?: number | string;
   /** Preview crop anchor — "left" | "center" | any CSS object-position. */
@@ -95,7 +103,9 @@ export interface CurrentCar {
   label: string;
   monthlyPayment: number;
   annualTax: number;
+  /** Liikluskindlustus (MTPL), annual €. */
   mtpl: number;
+  /** Kasko (comprehensive), MONTHLY €. Annualized as × 12 for totals. */
   kasko: number;
   fuelPerMonth: number;
   maintenancePerMonth: number;

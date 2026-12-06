@@ -2,9 +2,11 @@ import { formatDelta, formatEUR } from "../domain/format.ts";
 import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
 import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
+import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
 import { currentCar } from "../domain/currentCar.ts";
 import type { AppState } from "../store/store.tsx";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+import { Badge } from "./ui/Badge.tsx";
 
 interface TcoRow {
   label: string;
@@ -26,9 +28,10 @@ function computeConfigured(state: AppState): TcoRow {
   const price = totalPrice(car, opts, taxConfig);
   const { monthly } = leaseBreakdown(price, state);
   const annualTax = computeTaxFor(car, taxConfig.annual);
-  const mtpl = car.mtpl || 0;
-  const kasko = car.kasko || 0;
-  const insurance = mtpl + kasko;
+  const ins = insuranceFor(car);
+  const mtpl = ins.mtplAnnual;
+  const kasko = ins.kaskoMonthly; // monthly €
+  const insurance = ins.annual; // combined annual €
   const monthlyTotal = monthly + (annualTax + insurance) / 12;
   return {
     label: car.name,
@@ -49,9 +52,10 @@ function computeCurrent(): TcoRow {
   const c = currentCar;
   const lease = c.monthlyPayment || 0;
   const annualTax = c.annualTax || 0;
-  const mtpl = c.mtpl || 0;
-  const kasko = c.kasko || 0;
-  const insurance = mtpl + kasko;
+  const ins = insuranceForCurrent(c);
+  const mtpl = ins.mtplAnnual;
+  const kasko = ins.kaskoMonthly; // monthly €
+  const insurance = ins.annual; // combined annual €
   const fuel = c.fuelPerMonth || 0;
   const maintenance = c.maintenancePerMonth || 0;
   const other = c.otherPerMonth || 0;
@@ -105,13 +109,13 @@ function TcoCard({
       <div className="flex items-center justify-between">
         <span className="font-semibold text-gray-900">{row.label}</span>
         {isConfigured ? (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 uppercase">
+          <Badge tone="blue" size="xs" uppercase>
             Configured
-          </span>
+          </Badge>
         ) : (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-700 uppercase">
+          <Badge tone="gray" size="xs" uppercase>
             Current
-          </span>
+          </Badge>
         )}
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -146,7 +150,7 @@ function TcoCard({
         <Line label="Lease / loan (€/mo)" value={row.lease} />
         <Line label="Aastamaks (€/yr)" value={row.annualTax} />
         <Line label="Liikluskindlustus (€/yr)" value={row.mtpl} />
-        <Line label="Kasko (€/yr)" value={row.kasko} />
+        <Line label="Kasko (€/mo)" value={row.kasko} />
         {row.fuel > 0 && <Line label="Fuel / charging (€/mo)" value={row.fuel} />}
         {row.maintenance > 0 && (
           <Line label="Maintenance (€/mo)" value={row.maintenance} />
