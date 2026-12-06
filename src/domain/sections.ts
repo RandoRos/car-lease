@@ -3,6 +3,7 @@ import type { Car, CarOption } from "./types.ts";
 export const groupLabels: Record<string, string> = {
   rims: "Veljed",
   paint: "Värv",
+  interior: "Interjöör",
   mbPackage: "Varustuspakett",
   teslaVersion: "Versioon",
 };
@@ -26,9 +27,9 @@ export interface OptionSection {
 export const optionSections: OptionSection[] = [
   {
     id: "appearance",
-    label: "Värv & veljed",
+    label: "Värv & veljed ja sisu",
     sublabel: "Colour and wheels",
-    groups: ["paint", "rims"],
+    groups: ["paint", "rims", "interior"],
   },
   {
     id: "packages",

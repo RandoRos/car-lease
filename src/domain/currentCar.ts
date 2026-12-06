@@ -6,10 +6,10 @@ import type { CurrentCar } from "./types.ts";
 // derived in the TCO section — no need to sum by hand.
 export const currentCar: CurrentCar = {
   label: "My current car",
-  monthlyPayment: 614,
+  monthlyPayment: 618,
   annualTax: 245,
-  mtpl: 0, // Liikluskindlustus, €/yr
-  kasko: 57.1, // Kasko, €/yr
+  mtpl: 149.52, // Liikluskindlustus, €/yr (billed 6-monthly/yearly)
+  kasko: 57.1, // Kasko, €/mo
   fuelPerMonth: 0,
   maintenancePerMonth: 0,
   otherPerMonth: 0,

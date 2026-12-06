@@ -4,6 +4,8 @@ import { activePreset, containedByMap } from "../domain/options.ts";
 import { optionSectionRows, type OptionRow } from "../domain/sections.ts";
 import { formatEUR } from "../domain/format.ts";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Badge } from "./ui/Badge.tsx";
 
 function previewImage(car: Car, activePresetId: string | null): string {
   const imgs = car.images || {};
@@ -52,9 +54,9 @@ function OptionRowView({
   let badgeRight;
   if (isContained) {
     badgeRight = (
-      <span className="bg-green-100 text-green-800 text-[10px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full normal-case self-start sm:self-auto whitespace-nowrap">
+      <Badge tone="green" className="normal-case self-start sm:self-auto">
         Sisaldub: {containedBy[option.name]}
-      </span>
+      </Badge>
     );
   } else if (option.price > 0) {
     badgeRight = (
@@ -64,24 +66,24 @@ function OptionRowView({
     );
   } else {
     badgeRight = (
-      <span className="bg-green-100 text-green-800 text-[10px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full uppercase self-start sm:self-auto">
+      <Badge tone="green" uppercase className="self-start sm:self-auto">
         Included
-      </span>
+      </Badge>
     );
   }
 
   let namePill = null;
   if (option.required) {
     namePill = (
-      <span className="bg-amber-100 text-amber-800 text-[10px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full uppercase">
+      <Badge tone="amber" uppercase>
         Required by dealer
-      </span>
+      </Badge>
     );
   } else if (option.recommended && option.price > 0 && !isContained) {
     namePill = (
-      <span className="bg-blue-100 text-blue-800 text-[10px] sm:text-xs font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full uppercase">
+      <Badge tone="blue" uppercase>
         Recommended
-      </span>
+      </Badge>
     );
   }
 
@@ -141,9 +143,9 @@ function GroupRowView({
           +{formatEUR(chosen.price)}
         </span>
       ) : (
-        <span className="bg-green-100 text-green-800 text-xs font-bold px-2.5 py-1 rounded-full uppercase">
+        <Badge tone="green" uppercase>
           Included
-        </span>
+        </Badge>
       );
   }
 
@@ -153,13 +155,13 @@ function GroupRowView({
         <span className="text-gray-700 font-medium flex items-center gap-2">
           {row.label}
           {row.required ? (
-            <span className="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-full uppercase">
+            <Badge tone="amber" uppercase>
               Required by dealer
-            </span>
+            </Badge>
           ) : (
-            <span className="bg-purple-100 text-purple-800 text-xs font-bold px-2.5 py-1 rounded-full uppercase">
+            <Badge tone="purple" uppercase>
               Choose one
-            </span>
+            </Badge>
           )}
         </span>
         {priceBadge}
@@ -272,22 +274,17 @@ export function OptionsPanel() {
         </div>
         <div className="flex flex-wrap gap-2">
           {presets.map((preset) => (
-            <button
+            <Button
               key={preset.id}
-              type="button"
+              size="md"
+              active={active === preset.id}
               onClick={() =>
                 dispatch({ type: "applyPreset", presetId: preset.id })
               }
               title={"Shortcut: " + (PRESET_KEY[preset.id] || "")}
-              className={
-                "px-3.5 py-1.5 text-sm font-semibold rounded-full border transition-all duration-200 " +
-                (active === preset.id
-                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                  : "bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:text-blue-600")
-              }
             >
               {preset.label}
-            </button>
+            </Button>
           ))}
         </div>
       </div>

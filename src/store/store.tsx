@@ -2,12 +2,11 @@ import {
   createContext,
   useContext,
   useEffect,
-  useMemo,
   useReducer,
   type ReactNode,
 } from "react";
 import type { Car } from "../domain/types.ts";
-import { cars } from "../domain/cars.ts";
+import { cars, activeCars } from "../domain/cars.ts";
 import { presets } from "../domain/presets.ts";
 import { effectiveInterestRate, rates } from "../domain/rates.ts";
 import { optionsForPreset } from "../domain/options.ts";
@@ -27,7 +26,10 @@ export interface AppState {
 }
 
 export function selectedCar(state: AppState): Car {
-  return cars.find((c) => c.id === state.selectedCarId) || cars[0];
+  return (
+    cars.find((c) => c.id === state.selectedCarId && !c.disabled) ||
+    activeCars[0]
+  );
 }
 
 export function selectedOptions(state: AppState) {
@@ -43,7 +45,7 @@ function idsForPreset(car: Car, presetId: string): Set<string> {
 }
 
 function initialState(): AppState {
-  const car = cars[0];
+  const car = activeCars[0];
   return {
     selectedCarId: car.id,
     selectedOptionIds: idsForPreset(car, "required"),
@@ -72,7 +74,8 @@ export type Action =
 function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "selectCar": {
-      const car = cars.find((c) => c.id === action.carId) || cars[0];
+      const car =
+        cars.find((c) => c.id === action.carId && !c.disabled) || activeCars[0];
       // Snap interest to the newly-selected car's dealer spread + EURIBOR.
       // Slider still overrides freely; changing car resets the what-if.
       return {
@@ -137,7 +140,16 @@ interface StoreValue {
   dispatch: React.Dispatch<Action>;
 }
 
-const StoreContext = createContext<StoreValue | null>(null);
+// Two contexts: DispatchContext holds the reducer's dispatch, which is stable
+// for the life of the provider and therefore NEVER changes — components that
+// only dispatch (buttons) subscribe to it and never re-render on state
+// changes. StateContext changes on every state update; only components that
+// actually read state subscribe to it. (React Compiler makes the resulting
+// renders cheap, but context propagation happens above the compiler, so
+// splitting is the only way to stop dispatch-only components subscribing to
+// state at all.)
+const StateContext = createContext<AppState | null>(null);
+const DispatchContext = createContext<React.Dispatch<Action> | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
@@ -173,14 +185,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const value = useMemo(() => ({ state, dispatch }), [state]);
-  return <StoreContext value={value}>{children}</StoreContext>;
+  return (
+    <DispatchContext value={dispatch}>
+      <StateContext value={state}>{children}</StateContext>
+    </DispatchContext>
+  );
 }
 
-export function useStore(): StoreValue {
-  const ctx = useContext(StoreContext);
-  if (!ctx) throw new Error("useStore must be used within StoreProvider");
+export function useAppState(): AppState {
+  const ctx = useContext(StateContext);
+  if (ctx === null) throw new Error("useAppState must be used within StoreProvider");
   return ctx;
+}
+
+export function useDispatch(): React.Dispatch<Action> {
+  const ctx = useContext(DispatchContext);
+  if (ctx === null) throw new Error("useDispatch must be used within StoreProvider");
+  return ctx;
+}
+
+// Convenience for components that need both. Subscribes to state, so prefer
+// useDispatch() alone in dispatch-only (button) components to avoid
+// re-rendering them on every state change.
+export function useStore(): StoreValue {
+  return { state: useAppState(), dispatch: useDispatch() };
 }
 
 // Expose current EURIBOR source/date for the caption (read from the mutable

@@ -1,0 +1,11 @@
+[
+  {"name":"status:proposed","color":"fbca04","description":"Idea awaiting owner decision. Agents must not start."},
+  {"name":"status:approved","color":"0e8a16","description":"Owner approved. Agents may plan."},
+  {"name":"status:plan-approved","color":"0e8a16","description":"Owner approved the plan. Agents may implement."},
+  {"name":"status:in-progress","color":"1d76db","description":"Agent is working on it."},
+  {"name":"status:needs-review","color":"5319e7","description":"PR open, awaiting owner review."},
+  {"name":"status:blocked","color":"d93f0b","description":"Needs owner input."},
+  {"name":"size:small","color":"c5def5","description":"Small. Skips the plan gate."},
+  {"name":"size:medium","color":"c5def5","description":"Medium."},
+  {"name":"size:large","color":"c5def5","description":"Large. Consider splitting."}
+]

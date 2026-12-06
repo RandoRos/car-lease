@@ -1,6 +1,7 @@
 import type { Car, CarOption, LeaseParams, Preset, TaxConfig } from "./types.ts";
 import { computeTaxFor } from "./tax.ts";
 import { optionsPriceFor, totalOptionsPrice } from "./options.ts";
+import { insuranceFor } from "./insurance.ts";
 
 export function discountedBase(car: Car): number {
   return car.basePrice - car.discount;
@@ -67,8 +68,13 @@ export interface Financials {
   monthly: number;
   regTax: number;
   annualTax: number;
+  /** MTPL, annual €. */
   mtpl: number;
+  /** Kasko, MONTHLY € (average of offers when present). */
   kasko: number;
+  /** Kasko annualized (monthly × 12). */
+  kaskoAnnual: number;
+  /** Combined ANNUAL insurance: mtpl + kaskoAnnual. */
   insurance: number;
   totalOverTerm: number;
 }
@@ -88,12 +94,10 @@ export function financialsFor(
   const price = discountedBase(car) + optionsPrice + regTax;
   const { downpayment, monthly } = leaseBreakdown(price, params);
   const annualTax = computeTaxFor(car, taxConfig.annual);
-  const mtpl = car.mtpl || 0;
-  const kasko = car.kasko || 0;
-  const insurance = mtpl + kasko;
+  const ins = insuranceFor(car);
   const years = params.leaseTerm / 12;
   const totalOverTerm =
-    downpayment + monthly * params.leaseTerm + (annualTax + insurance) * years;
+    downpayment + monthly * params.leaseTerm + (annualTax + ins.annual) * years;
   return {
     optionsPrice,
     totalPrice: price,
@@ -101,9 +105,10 @@ export function financialsFor(
     monthly,
     regTax,
     annualTax,
-    mtpl,
-    kasko,
-    insurance,
+    mtpl: ins.mtplAnnual,
+    kasko: ins.kaskoMonthly,
+    kaskoAnnual: ins.kaskoAnnual,
+    insurance: ins.annual,
     totalOverTerm,
   };
 }

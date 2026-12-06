@@ -4,7 +4,7 @@ Single-page browser app that lets a buyer configure a car, tweak lease terms, an
 
 ## Stack
 
-- **Vite 6** + **React 19** + **TypeScript** (strict), **Tailwind CSS v4** (via `@tailwindcss/vite`), **Vitest** for unit tests.
+- **Vite 6** + **React 19** + **TypeScript** (strict), **Tailwind CSS v4** (via `@tailwindcss/vite`), **Vitest** for unit tests. **React Compiler 1.0** (`babel-plugin-react-compiler`) auto-memoizes at build time — do NOT hand-write `useMemo`/`useCallback`/`React.memo`; let the compiler do it.
 - pnpm/npm — the repo uses npm (`package-lock.json`). Node ≥ 22.12 (Vite's engine floor; `@vitejs/plugin-react` warns below it).
 - No backend, no DB. The only runtime network call is a client-side EURIBOR fetch to the ECB (see below). The build is a fully static `dist/` — Vercel auto-detects the Vite preset (build `npm run build`, output `dist/`), no `vercel.json` needed.
 
@@ -36,19 +36,26 @@ src/
     format.ts         Estonian EUR / delta formatting
     fuels.ts          Fuel badge labels + inline SVG icons
     presets.ts        required / recommended / full
+    insurance.ts      MTPL (annual) + kasko (monthly / offers avg) → combined
     rates.ts          euribor3m + effectiveInterestRate()
     ratesFetch.ts     ECB live fetch (cached in localStorage)
     currentCar.ts     "What I pay today" baseline for TCO + deltas
     cars.ts           The car catalogue (data-heavy) + paintOptions() factory
-    *.test.ts         Vitest suites (tax, pricing)
+    *.test.ts         Vitest suites (tax, pricing, insurance)
   components/         One .tsx per UI region (JSX)
+    ui/               Local presentational primitives (no deps, no Radix)
+      cn.ts           Tiny className joiner
+      Button.tsx      pill (active/idle, sm/md) + outline variants
+      Badge.tsx       Pill labels — tone: green/amber/amberSoft/blue/purple/gray/red
+      Field.tsx       Slider label + control + hint wrapper
 ```
 
 ### Architecture
 
 - **`src/domain/` is pure and React-free** — plain TS functions + typed data. It's the app's value and the unit-tested part (`tax.test.ts`, `pricing.test.ts`). Prefer adding logic here, not in components.
 - **`src/components/` is the view** — each region is a component that reads state via `useStore()` and renders JSX. JSX escapes text by default, so there's no manual `esc()` anymore.
-- **`src/store/store.tsx` is the single store** — a `useReducer` + Context. `useStore()` returns `{ state, dispatch }`. Components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …); the reducer owns every state transition. Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options.
+- **`src/components/ui/` holds local presentational primitives** — `Button` (pill/outline), `Badge` (tone-based pill labels), `Field` (slider label+control+hint), and the `cn()` joiner. Plain local components, **no Radix / shadcn / runtime deps**. Reuse these for any new button, pill label, or labelled control instead of hand-rolling Tailwind class strings; add a tone/variant here rather than a one-off className. (shadcn was considered and deliberately skipped — the app has ~5 reusable primitives and doesn't warrant the Radix footprint.)
+- **`src/store/store.tsx` is the single store** — a `useReducer` behind **two** contexts: `StateContext` (changes every update) and `DispatchContext` (stable, never changes). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components (buttons — they never re-render on state changes), and `useStore()` = both, for components that need each. The reducer owns every state transition; components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …). Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options. Prefer `useDispatch()` alone in pure-button components (Header, ModelPicker's Card) so they don't subscribe to state.
 
 ### State shape (`AppState`)
 
@@ -74,14 +81,20 @@ Each car (see `Car` in `types.ts`):
   fuel: "petrol" | "diesel" | "phev" | "electric",  // controls fuel badge
   co2, mass, powerKw,
   baseRate?,                           // dealer interest spread (percent)
-  mtpl?, kasko?,                       // annual € — manual, default 0
+  mtpl?,                               // MTPL — ANNUAL € — manual, default 0
+  kasko?, kaskoOffers?,                // kasko — MONTHLY € (single or offers[])
   cropWidth?, cropAnchor?,             // preview image cropping — see below
   images?: { required, recommended, full },
   options?: [ ... ],
 }
 ```
 
-`mtpl` (Liikluskindlustus, mandatory liability) and `kasko` (comprehensive) are hand-filled annual quotes — no API calls. Both default to 0. They're summed into `insurance`, shown in the Kindlustus block and the Insurance column, and added pro-rated across the term to `totalOverTerm`.
+**Insurance unit model — read this before touching mtpl/kasko.** The two are billed differently, so they're stored in different units and combined via `domain/insurance.ts` (the single source of truth — never sum them inline):
+- **`mtpl`** (Liikluskindlustus, mandatory liability) is **annual €** (billed 6-monthly/yearly, cheaper that way).
+- **`kasko`** (comprehensive) is **MONTHLY €**. Set `kaskoOffers: number[]` instead to hold several monthly quotes — the app uses their **average** as the monthly kasko (shown as "avg of N"). `kaskoOffers` overrides `kasko` when present.
+- **Combined insurance** = `mtpl + kaskoMonthly × 12`, always ANNUAL for `insurance` / `totalOverTerm`. Use `insuranceFor(car)` / `insuranceForCurrent(c)` — they return `{ mtplAnnual, kaskoMonthly, kaskoAnnual, annual, monthly }`.
+
+Both default to 0; shown in the Kindlustus block (kasko as €/mo, insurance as €/yr) and the comparison Insurance column, and added annually to `totalOverTerm`. (Historical note: kasko values were once mislabeled `€/yr` and pro-rated as annual, understating insurance ~12× — `insurance.ts` + its tests fixed that; don't reintroduce raw `mtpl + kasko` sums.)
 
 `baseRate` (percent) is the dealer's fixed spread on top of EURIBOR (Tesla ~1.39, BMW/Merc ~1.99). The **effective interest rate** is `baseRate + rates.euribor3m`, via `effectiveInterestRate(car)` in `rates.ts`.
 
@@ -144,11 +157,13 @@ The store fires the refresh in a `StoreProvider` effect and dispatches `ratesCha
 
 ## Total Cost of Ownership (`src/components/Tco.tsx`)
 
-Two cards side-by-side — configured car vs current car — both per-month and per-year with a delta. Configured side sums `lease monthly + (annualTax + mtpl + kasko)/12`; current side adds explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth`. Fuel/maintenance aren't modelled per-configured-car — add fields to the car object and extend `computeConfigured` if you want them.
+Two cards side-by-side — configured car vs current car — both per-month and per-year with a delta. Configured side sums `lease monthly + (annualTax + insuranceFor(car).annual)/12`; current side adds explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth`. Fuel/maintenance aren't modelled per-configured-car — add fields to the car object and extend `computeConfigured` if you want them.
 
 ## Common tasks
 
 **Add a car**: add an object to the `carsData` array in `src/domain/cars.ts`. Ids are stamped automatically by the bottom loop. The brand section, comparison row, and financials all pick it up.
+
+**Add kasko quotes**: set `kaskoOffers: [82, 89, 96]` (MONTHLY €) on the car — the app averages them and shows "avg of N". For a single quote use `kasko: 89` (also monthly). MTPL stays annual. See `src/domain/insurance.ts`.
 
 **Add a package tier that bundles options**: `contains: ["Option name", ...]` — bundled options render with a green "Sisaldub: <tier>" pill and their price is excluded from the total.
 

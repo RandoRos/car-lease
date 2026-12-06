@@ -1,6 +1,6 @@
 import type { Car, Preset } from "../domain/types.ts";
 import type { Financials } from "../domain/pricing.ts";
-import { cars } from "../domain/cars.ts";
+import { activeCars } from "../domain/cars.ts";
 import { presets } from "../domain/presets.ts";
 import { financialsFor } from "../domain/pricing.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
@@ -8,6 +8,8 @@ import { formatEUR } from "../domain/format.ts";
 import { fuelInfo } from "../domain/fuels.ts";
 import type { AppState } from "../store/store.tsx";
 import { useStore } from "../store/store.tsx";
+import { Button } from "./ui/Button.tsx";
+import { Badge } from "./ui/Badge.tsx";
 
 type Metric = "monthly" | "totalOverTerm" | "regTax" | "annualTax";
 
@@ -22,7 +24,7 @@ interface Row {
 function buildRows(state: AppState): Row[] {
   const preset: Preset =
     presets.find((p) => p.id === state.comparePreset) || presets[0];
-  const base = cars.map((car) => ({
+  const base = activeCars.map((car) => ({
     car,
     fin: financialsFor(car, preset, state, taxConfig),
   }));
@@ -67,21 +69,15 @@ export function ComparisonTable() {
             </span>
             <div className="flex gap-1">
               {presets.map((preset) => (
-                <button
+                <Button
                   key={preset.id}
-                  type="button"
+                  active={state.comparePreset === preset.id}
                   onClick={() =>
                     dispatch({ type: "setComparePreset", presetId: preset.id })
                   }
-                  className={
-                    "px-3 py-1.5 text-xs font-semibold rounded-full border transition-all duration-200 " +
-                    (state.comparePreset === preset.id
-                      ? "bg-blue-600 text-white border-blue-600 shadow-sm"
-                      : "bg-white text-gray-600 border-gray-200 hover:border-blue-400 hover:text-blue-600")
-                  }
                 >
                   {preset.label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -137,13 +133,13 @@ export function ComparisonTable() {
                             {row.car.name}
                           </span>
                           {row.isCheapest ? (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-green-100 text-green-700">
+                            <Badge tone="green" size="xs">
                               Cheapest
-                            </span>
+                            </Badge>
                           ) : row.isPriciest ? (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-100 text-red-600">
+                            <Badge tone="red" size="xs">
                               Priciest
-                            </span>
+                            </Badge>
                           ) : null}
                         </div>
                         <div className="text-xs text-gray-400 mt-0.5">
