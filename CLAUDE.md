@@ -134,10 +134,10 @@ Preview image cropping: `cropWidth` (number percent or CSS width; >100 zooms/cro
 
 Estonia motor vehicle tax, M1 passenger cars:
 
-- Registration fee (§190²²) — one-off, **financed with the car** — CO2 charged from the first gram + kg-over-threshold, capped at €2000.
-- Annual tax (§12) — recurring, shown separately — CO2 exempt below 117 g/km + kg-over-threshold, capped at €400.
+- Registration fee (LS §190²²) — one-off, **financed with the car** — CO2 charged from the first gram + kg-over-threshold, mass part capped at €2000 (ICE/PHEV) or €2200 (EV, lg 8).
+- Annual tax (MSMS §12) — recurring, shown separately — CO2 exempt below 117 g/km + kg-over-threshold, mass part capped at €400 (ICE/PHEV) or €440 (EV, lg 8).
 
-Mass threshold is powertrain-dependent: `ice: 2000kg, phev: 2200kg, ev: 2400kg`. `computeTaxFor(car, rule)` = `base + marginal CO2 brackets + capped €/kg over threshold`.
+Mass threshold is powertrain-dependent: `ice: 2000kg, phev: 2200kg, ev: 2400kg`. `computeTaxFor(car, rule)` = `base + marginal CO2 brackets + capped €/kg over threshold`. `MassConfig.cap` is either one number or a `Record<Powertrain, number>`; `massAmount()` resolves it per car.
 
 Registration tax is included in `totalPrice()` (`pricing.ts`) so it's part of the financed amount, downpayment %, and residual %. Do **NOT** also add it to `totalOverTerm` in `financialsFor()` — that double-counts. Annual tax is added pro-rated to `totalOverTerm`.
 

@@ -24,8 +24,12 @@ export function massAmount(
     massCfg.threshold[powertrain] != null
       ? massCfg.threshold[powertrain]
       : massCfg.threshold.ice;
+  const cap =
+    typeof massCfg.cap === "number"
+      ? massCfg.cap
+      : (massCfg.cap[powertrain] ?? massCfg.cap.ice);
   const over = Math.max(0, mass - threshold);
-  return Math.min(over * massCfg.rate, massCfg.cap);
+  return Math.min(over * massCfg.rate, cap);
 }
 
 // Compute one tax (registration or annual) for a car: base + CO2 + mass.
