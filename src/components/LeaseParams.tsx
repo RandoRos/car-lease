@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { formatEUR } from "../domain/format.ts";
 import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
@@ -10,6 +11,11 @@ import {
 } from "../store/store.tsx";
 import type { AppState } from "../store/store.tsx";
 import { Field } from "./ui/Field.tsx";
+import { Panel } from "./ui/Panel.tsx";
+import { Select } from "./ui/Select.tsx";
+
+const RANGE =
+  "w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600";
 
 // In React the sliders are controlled inputs whose DOM nodes persist across
 // renders, so the vanilla "render once + patch [data-live] spans" hack (which
@@ -34,40 +40,37 @@ export function LeaseParams() {
       ? `Auto: ${baseRate.toFixed(2)}% + EURIBOR 3M ${rates.euribor3m.toFixed(2)}% (${eurSource}, ${eurDate}) = ${liveRate.toFixed(2)}%${overridden ? " (overridden)" : ""}`
       : "Manual (car has no baseRate)";
   const showReset = overridden && baseRate != null;
+  const termId = useId();
 
+  // One row of four on xl. The interest hint wraps inside its own column so
+  // the Tab order (slider, Reset to live, Residual) stays as it was.
   return (
-    <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200">
-      <div className="flex items-center mb-6">
-        <div className="bg-blue-600 text-white rounded-full w-8 h-8 flex items-center justify-center font-bold mr-3">
-          3
-        </div>
-        <h2 className="text-xl font-semibold text-gray-800">
-          Leasing Parameters
-        </h2>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+    <Panel step={3} title="Leasing Parameters">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <Field
+          density="compact"
           label="Downpayment"
           value={`${state.downpaymentPercent}%`}
           hint={`Amount: ${formatEUR(downpayment)}`}
         >
           <input
             type="range"
+            aria-label="Downpayment"
             value={state.downpaymentPercent}
             min={0}
             max={30}
             step={1}
             onChange={(e) => setParam("downpaymentPercent", Number(e.target.value))}
-            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            className={RANGE}
           />
         </Field>
-
         <Field
+          density="compact"
           label="Interest Rate"
           value={`${state.interestRate.toFixed(2)}%`}
           hint={
-            <span className="flex items-center justify-between gap-2">
-              <span>{breakdown}</span>
+            <span className="flex flex-wrap items-start justify-between gap-x-2 gap-y-0.5">
+              <span className="min-w-0">{breakdown}</span>
               {showReset && (
                 <button
                   type="button"
@@ -82,46 +85,45 @@ export function LeaseParams() {
         >
           <input
             type="range"
+            aria-label="Interest Rate"
             value={state.interestRate}
             min={1}
             max={10}
             step={0.05}
             onChange={(e) => setParam("interestRate", Number(e.target.value))}
-            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            className={RANGE}
           />
         </Field>
-
         <Field
+          density="compact"
           label="Residual Value"
           value={`${state.residualPercent}%`}
           hint={`Amount: ${formatEUR(residual)}`}
         >
           <input
             type="range"
+            aria-label="Residual Value"
             value={state.residualPercent}
             min={10}
             max={60}
             step={1}
             onChange={(e) => setParam("residualPercent", Number(e.target.value))}
-            className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            className={RANGE}
           />
         </Field>
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Lease Term
-          </label>
-          <select
+        <Field density="compact" label="Lease Term" htmlFor={termId}>
+          <Select
+            id={termId}
+            size="sm"
             value={state.leaseTerm}
             onChange={(e) => setParam("leaseTerm", Number(e.target.value))}
-            className="block w-full px-4 py-2.5 text-base text-gray-900 border border-gray-300 rounded-lg bg-gray-50 focus:ring-blue-500 focus:border-blue-500 transition-colors"
           >
             <option value={36}>36 Months (3 Years)</option>
             <option value={48}>48 Months (4 Years)</option>
             <option value={60}>60 Months (5 Years)</option>
-          </select>
-        </div>
+          </Select>
+        </Field>
       </div>
-    </div>
+    </Panel>
   );
 }

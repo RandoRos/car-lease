@@ -14,12 +14,18 @@ import { cn } from "./cn.ts";
 interface LiftCardProps {
   as?: "label" | "div";
   selected?: boolean;
+  /** "compact": smaller padding and radius for the dense model grid. */
+  density?: "default" | "compact";
   className?: string;
   children: ReactNode;
 }
 
 const BASE =
-  "relative flex h-full flex-col p-4 border-2 rounded-xl cursor-pointer transition-all duration-200";
+  "relative flex h-full flex-col border-2 cursor-pointer transition-all duration-200";
+const DENSITY = {
+  default: "p-4 rounded-xl",
+  compact: "p-3 rounded-lg",
+};
 const SELECTED = "border-blue-600 bg-blue-50/50 shadow-md";
 const IDLE = "border-gray-100 hover:border-blue-300 hover:bg-gray-50";
 // The same lift for hover and focus; keep the two lists in step.
@@ -31,6 +37,7 @@ const LIFT =
 export function LiftCard({
   as: Root = "label",
   selected = false,
+  density = "default",
   className,
   children,
 }: LiftCardProps) {
@@ -38,7 +45,7 @@ export function LiftCard({
   // around its own centre instead of skewing toward the grid's middle.
   return (
     <div className="perspective-midrange">
-      <Root className={cn(BASE, selected ? SELECTED : IDLE, LIFT, className)}>
+      <Root className={cn(BASE, DENSITY[density], selected ? SELECTED : IDLE, LIFT, className)}>
         {children}
       </Root>
     </div>

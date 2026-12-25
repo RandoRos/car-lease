@@ -58,14 +58,17 @@ src/
       cn.ts           Tiny className joiner
       Button.tsx      pill (active/idle, sm/md) + outline variants
       Badge.tsx       Pill labels — tone: green/amber/amberSoft/blue/purple/gray/red
-      Field.tsx       Slider label + control + hint wrapper
+      Field.tsx       Slider label + control + hint wrapper (density default/compact)
+      Select.tsx      Styled <select> (size md/sm)
+      Panel.tsx       Section card + step heading (Panel), and CollapsiblePanel (TCO)
+      LiftCard.tsx    Selectable lift-on-hover card (density default/compact)
 ```
 
 ### Architecture
 
 - **`src/domain/` is pure and React-free** — plain TS functions + typed data. It's the app's value and the unit-tested part (`tax.test.ts`, `pricing.test.ts`, `catalogue.test.ts`, …). Prefer adding logic here, not in components.
 - **`src/components/` is the view** — each region is a component that reads state via `useStore()` and renders JSX. JSX escapes text by default, so there's no manual `esc()` anymore.
-- **`src/components/ui/` holds local presentational primitives** — `Button` (pill/outline), `Badge` (tone-based pill labels), `Field` (slider label+control+hint), and the `cn()` joiner. Plain local components, **no Radix / shadcn / runtime deps**. Reuse these for any new button, pill label, or labelled control instead of hand-rolling Tailwind class strings; add a tone/variant here rather than a one-off className. (shadcn was considered and deliberately skipped — the app has ~5 reusable primitives and doesn't warrant the Radix footprint.)
+- **`src/components/ui/` holds local presentational primitives** — `Button` (pill/outline), `Badge` (tone-based pill labels), `Field` (slider label+control+hint), `Select`, `Panel` / `CollapsiblePanel` (section card + heading), `LiftCard`, and the `cn()` joiner. Plain local components, **no Radix / shadcn / runtime deps**. Reuse these for any new button, pill label, or labelled control instead of hand-rolling Tailwind class strings; add a tone/variant here rather than a one-off className. (shadcn was considered and deliberately skipped — the app has ~5 reusable primitives and doesn't warrant the Radix footprint.)
 - **`src/store/store.tsx` is the single store** — a `useReducer` behind **two** contexts: `StateContext` (changes every update) and `DispatchContext` (stable, never changes). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components (buttons — they never re-render on state changes), and `useStore()` = both, for components that need each. The reducer owns every state transition; components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …). Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options. Prefer `useDispatch()` alone in pure-button components (Header, ModelPicker's Card) so they don't subscribe to state.
 
 ### State shape (`AppState`)
@@ -180,7 +183,7 @@ The store fires the refresh in a `StoreProvider` effect and dispatches `ratesCha
 
 ## Total Cost of Ownership (`src/components/Tco.tsx`)
 
-Two cards side-by-side — configured car vs current car — both per-month and per-year with a delta. Configured side sums `lease monthly + (annualTax + insuranceFor(car).annual)/12`; current side (`computeCurrent(state.currentCar)`) adds explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth`. The Current card hosts the collapsed `BaselineForm`. Fuel/maintenance aren't modelled per-configured-car — add fields to the car object and extend `computeConfigured` if you want them.
+A `CollapsiblePanel`, closed by default, whose heading always shows the configured monthly total and its delta. Inside: two cards side-by-side — configured car vs current car — both per-month and per-year with a delta. Configured side sums `lease monthly + (annualTax + insuranceFor(car).annual)/12`; current side (`computeCurrent(state.currentCar)`) adds explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth`. The Current card hosts the collapsed `BaselineForm`. Fuel/maintenance aren't modelled per-configured-car — add fields to the car object and extend `computeConfigured` if you want them.
 
 ## Common tasks
 

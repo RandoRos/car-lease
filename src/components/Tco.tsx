@@ -8,6 +8,7 @@ import type { CurrentCar } from "../domain/types.ts";
 import type { AppState } from "../store/store.tsx";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
 import { Badge } from "./ui/Badge.tsx";
+import { CollapsiblePanel } from "./ui/Panel.tsx";
 import { BaselineForm } from "./BaselineForm.tsx";
 
 interface TcoRow {
@@ -86,6 +87,16 @@ function Line({ label, value }: { label: string; value: number }) {
   );
 }
 
+function deltaCls(d: number | null): string {
+  return d == null
+    ? ""
+    : d > 0
+      ? "text-red-600"
+      : d < 0
+        ? "text-green-600"
+        : "text-gray-400";
+}
+
 function TcoCard({
   row,
   deltaVsMonthly,
@@ -99,14 +110,6 @@ function TcoCard({
   isConfigured: boolean;
   children?: ReactNode;
 }) {
-  const deltaCls = (d: number | null) =>
-    d == null
-      ? ""
-      : d > 0
-        ? "text-red-600"
-        : d < 0
-          ? "text-green-600"
-          : "text-gray-400";
   return (
     <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 space-y-3">
       <div className="flex items-center justify-between">
@@ -172,19 +175,25 @@ export function Tco() {
   const deltaMonthly = configured.monthly - current.monthly;
   const deltaYearly = configured.yearly - current.yearly;
 
+  // Collapsed by default (#24) to keep the page short, with the configured
+  // monthly total and its delta in the heading so the key figure stays in
+  // view without opening it.
+  const summary = (
+    <div className="flex items-baseline gap-2 text-sm">
+      <span className="text-xs text-gray-500">Per month</span>
+      <span className="font-bold text-gray-900">{formatEUR(configured.monthly)}</span>
+      <span className={"text-xs font-semibold " + deltaCls(deltaMonthly)}>
+        {formatDelta(deltaMonthly)}/mo vs current
+      </span>
+    </div>
+  );
+
   return (
-    <div className="mt-6 bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div>
-          <h2 className="text-xl font-semibold text-gray-800">
-            Total Cost of Ownership
-          </h2>
-          <p className="text-xs text-gray-500 mt-1">
-            All recurring costs pro-rated. Edit your current-car numbers in
-            the Current card (saved in this browser).
-          </p>
-        </div>
-      </div>
+    <CollapsiblePanel title="Total Cost of Ownership" summary={summary}>
+      <p className="text-xs text-gray-500 mb-3">
+        All recurring costs pro-rated. Edit your current-car numbers in the
+        Current card (saved in this browser).
+      </p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <TcoCard
           row={configured}
@@ -201,6 +210,6 @@ export function Tco() {
           <BaselineForm />
         </TcoCard>
       </div>
-    </div>
+    </CollapsiblePanel>
   );
 }

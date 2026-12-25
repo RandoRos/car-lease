@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "./cn.ts";
 
 // The label + control + hint block repeated for each slider in LeaseParams
 // and each input in the baseline form. `value` is the right-aligned readout
@@ -12,18 +13,34 @@ interface FieldProps {
   value?: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
+  /** "compact": tighter label row for the one-row lease controls. */
+  density?: "default" | "compact";
   children: ReactNode;
 }
 
-export function Field({ label, htmlFor, value, hint, error, children }: FieldProps) {
+const DENSITY = {
+  default: { row: "mb-2", label: "text-sm", value: "" },
+  compact: { row: "mb-1", label: "text-xs", value: "text-sm" },
+};
+
+export function Field({
+  label,
+  htmlFor,
+  value,
+  hint,
+  error,
+  density = "default",
+  children,
+}: FieldProps) {
+  const d = DENSITY[density];
   return (
-    <div>
-      <div className="flex justify-between mb-2">
-        <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-700">
+    <div className="min-w-0">
+      <div className={cn("flex justify-between items-baseline gap-2", d.row)}>
+        <label htmlFor={htmlFor} className={cn("block font-medium text-gray-700", d.label)}>
           {label}
         </label>
         {value != null && (
-          <span className="font-bold text-blue-600">{value}</span>
+          <span className={cn("font-bold text-blue-600", d.value)}>{value}</span>
         )}
       </div>
       {children}

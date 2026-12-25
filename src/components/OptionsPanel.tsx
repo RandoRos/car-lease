@@ -1,8 +1,12 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Car, CarOption } from "../domain/types.ts";
 import { presets } from "../domain/presets.ts";
 import { activePreset, containedByMap } from "../domain/options.ts";
-import { optionSectionRows, type OptionRow } from "../domain/sections.ts";
+import {
+  optionSectionRows,
+  type OptionRow,
+  type SectionWithRows,
+} from "../domain/sections.ts";
 import { formatEUR } from "../domain/format.ts";
 import {
   selectedCar,
@@ -13,6 +17,9 @@ import {
 import { useTilt } from "./useTilt.ts";
 import { Button } from "./ui/Button.tsx";
 import { Badge } from "./ui/Badge.tsx";
+import { Panel } from "./ui/Panel.tsx";
+import { Select } from "./ui/Select.tsx";
+import { cn } from "./ui/cn.ts";
 
 function previewImage(car: Car, activePresetId: string | null): string {
   const imgs = car.images || {};
@@ -61,19 +68,19 @@ function OptionRowView({
   let badgeRight;
   if (isContained) {
     badgeRight = (
-      <Badge tone="green" className="normal-case self-start sm:self-auto">
+      <Badge tone="green" size="xs" className="normal-case">
         Sisaldub: {containedBy[option.name]}
       </Badge>
     );
   } else if (option.price > 0) {
     badgeRight = (
-      <span className="text-gray-900 font-semibold whitespace-nowrap">
+      <span className="text-sm text-gray-900 font-semibold whitespace-nowrap">
         +{formatEUR(option.price)}
       </span>
     );
   } else {
     badgeRight = (
-      <Badge tone="green" uppercase className="self-start sm:self-auto">
+      <Badge tone="green" size="xs" uppercase>
         Included
       </Badge>
     );
@@ -82,24 +89,27 @@ function OptionRowView({
   let namePill = null;
   if (option.required) {
     namePill = (
-      <Badge tone="amber" uppercase>
+      <Badge tone="amber" size="xs" uppercase>
         Required by dealer
       </Badge>
     );
   } else if (option.recommended && option.price > 0 && !isContained) {
     namePill = (
-      <Badge tone="blue" uppercase>
+      <Badge tone="blue" size="xs" uppercase>
         Recommended
       </Badge>
     );
   }
 
+  // One dense line (checkbox, name, pill, price) and the description as a
+  // muted second line. Not a title tooltip: touch and keyboard users never
+  // see those. min-h-11 keeps a 44px touch target on phones.
   return (
     <label
-      className={
-        "flex items-center p-4 border rounded-xl transition-all duration-200 " +
-        wrapCls
-      }
+      className={cn(
+        "flex items-start gap-3 px-3 py-2 min-h-11 sm:min-h-0 border rounded-lg transition-all duration-200",
+        wrapCls,
+      )}
     >
       <input
         type="checkbox"
@@ -112,21 +122,20 @@ function OptionRowView({
             checked: e.target.checked,
           })
         }
-        className="w-5 h-5 text-blue-600 rounded border-gray-300 focus:ring-blue-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-4 h-4 mt-0.5 shrink-0 text-blue-600 rounded border-gray-300 focus:ring-blue-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
       />
-      <div className="ml-3 sm:ml-4 flex-1 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-2">
-        <span className="flex flex-col gap-0.5">
-          <span className="text-gray-700 font-medium flex flex-wrap items-center gap-x-2 gap-y-1">
-            {option.name} {namePill}
-          </span>
-          {option.description && (
-            <span className="text-xs sm:text-sm text-gray-500 font-normal leading-snug">
-              {option.description}
-            </span>
-          )}
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="text-sm text-gray-700 font-medium">{option.name}</span>
+          {namePill}
+          <span className="ml-auto">{badgeRight}</span>
         </span>
-        {badgeRight}
-      </div>
+        {option.description && (
+          <span className="block mt-0.5 text-xs text-gray-500 leading-snug">
+            {option.description}
+          </span>
+        )}
+      </span>
     </label>
   );
 }
@@ -146,34 +155,36 @@ function GroupRowView({
   if (chosen) {
     priceBadge =
       chosen.price > 0 ? (
-        <span className="text-gray-900 font-semibold">
+        <span className="text-sm text-gray-900 font-semibold whitespace-nowrap">
           +{formatEUR(chosen.price)}
         </span>
       ) : (
-        <Badge tone="green" uppercase>
+        <Badge tone="green" size="xs" uppercase>
           Included
         </Badge>
       );
   }
 
   return (
-    <div className={"p-4 border rounded-xl transition-all duration-200 " + wrapCls}>
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-gray-700 font-medium flex items-center gap-2">
+    <div className={cn("p-3 border rounded-lg transition-all duration-200", wrapCls)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5">
+        <span className="text-sm text-gray-700 font-medium flex items-center gap-2">
           {row.label}
           {row.required ? (
-            <Badge tone="amber" uppercase>
+            <Badge tone="amber" size="xs" uppercase>
               Required by dealer
             </Badge>
           ) : (
-            <Badge tone="purple" uppercase>
+            <Badge tone="purple" size="xs" uppercase>
               Choose one
             </Badge>
           )}
         </span>
         {priceBadge}
       </div>
-      <select
+      <Select
+        size="sm"
+        aria-label={row.label}
         value={chosen ? chosen.name : ""}
         onChange={(e) =>
           dispatch({
@@ -182,7 +193,6 @@ function GroupRowView({
             optionName: e.target.value,
           })
         }
-        className="block w-full px-4 py-2.5 text-base text-gray-900 border border-gray-300 rounded-lg bg-gray-50 focus:ring-blue-500 focus:border-blue-500 transition-colors"
       >
         {!row.required && <option value="">{row.defaultLabel}</option>}
         {row.options.map((opt) => (
@@ -191,9 +201,9 @@ function GroupRowView({
             {opt.price > 0 ? " (+" + formatEUR(opt.price) + ")" : " (Included)"}
           </option>
         ))}
-      </select>
+      </Select>
       {chosen && chosen.description && (
-        <p className="mt-2 text-xs sm:text-sm text-gray-500 leading-snug">
+        <p className="mt-1 text-xs text-gray-500 leading-snug">
           {chosen.description}
         </p>
       )}
@@ -231,7 +241,7 @@ function Preview({ car, active }: { car: Car; active: string | null }) {
   return (
     <div
       ref={previewRef}
-      className="relative mb-5 rounded-xl overflow-hidden border border-gray-200 studio-backdrop aspect-[16/9] perspective-[900px] [view-transition-name:preview]"
+      className="relative rounded-xl overflow-hidden border border-gray-200 studio-backdrop aspect-[16/9] lg:max-h-[260px] perspective-[900px] [view-transition-name:preview]"
     >
       {/* Tilt goes on this stage, not the <img>: center-anchored cars already
           use the img's own transform for translateX(-50%). */}
@@ -272,9 +282,40 @@ function Preview({ car, active }: { car: Car; active: string | null }) {
           </div>
         )}
       </div>
-      <span className="absolute top-3 left-3 bg-black/60 text-white text-xs font-semibold px-2.5 py-1 rounded-full backdrop-blur-sm">
+      <span className="absolute top-2 left-2 bg-black/60 text-white text-xs font-semibold px-2.5 py-1 rounded-full backdrop-blur-sm">
         {previewLabel(active)}
       </span>
+    </div>
+  );
+}
+
+function SectionView({
+  section,
+  columns,
+  children,
+}: {
+  section: SectionWithRows;
+  columns: 1 | 2;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-baseline gap-2 mb-2">
+        <h3 className="text-xs font-bold uppercase tracking-wide text-gray-500">
+          {section.label}
+        </h3>
+        {section.sublabel && (
+          <span className="text-xs text-gray-400">{section.sublabel}</span>
+        )}
+      </div>
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-2",
+          columns === 2 && "xl:grid-cols-2",
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -288,71 +329,76 @@ export function OptionsPanel() {
   const active = activePreset(car, state.selectedOptionIds, presets);
   const sections = optionSectionRows(car);
   const noOptions = !car.options || car.options.length === 0;
+  // Paint/rims sit beside the preview on lg; packages and extras go below in
+  // two columns. Beside-the-image packages would leave a tall gap under it.
+  const beside = sections.find((s) => s.id === "appearance");
+  const below = sections.filter((s) => s !== beside);
+
+  const renderRows = (section: SectionWithRows) =>
+    section.rows.map((row) =>
+      row.type === "option" ? (
+        <OptionRowView
+          key={row.key}
+          option={row.option}
+          selectedIds={state.selectedOptionIds}
+          containedBy={containedBy}
+        />
+      ) : (
+        <GroupRowView key={row.key} row={row} selected={selected} />
+      ),
+    );
+
+  const presetButtons = (
+    <div className="flex flex-wrap gap-2">
+      {presets.map((preset) => (
+        <Button
+          key={preset.id}
+          size="md"
+          active={active === preset.id}
+          onClick={() =>
+            transitionDispatch({ type: "applyPreset", presetId: preset.id })
+          }
+          title={"Shortcut: " + (PRESET_KEY[preset.id] || "")}
+        >
+          {preset.label}
+        </Button>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center">
-          <div className="bg-blue-600 text-white rounded-full w-8 h-8 flex items-center justify-center font-bold mr-3">
-            2
-          </div>
-          <h2 className="text-xl font-semibold text-gray-800">
-            Configure Options
-          </h2>
+    <Panel step={2} title="Configure Options" actions={presetButtons}>
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-4 items-start",
+          beside && "lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)]",
+        )}
+      >
+        <div className={cn(!beside && "lg:w-1/2")}>
+          <Preview car={car} active={active} />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {presets.map((preset) => (
-            <Button
-              key={preset.id}
-              size="md"
-              active={active === preset.id}
-              onClick={() =>
-                transitionDispatch({ type: "applyPreset", presetId: preset.id })
-              }
-              title={"Shortcut: " + (PRESET_KEY[preset.id] || "")}
-            >
-              {preset.label}
-            </Button>
+        {beside && (
+          <SectionView section={beside} columns={1}>
+            {renderRows(beside)}
+          </SectionView>
+        )}
+      </div>
+
+      {below.length > 0 && (
+        <div className="mt-4 space-y-4">
+          {below.map((section) => (
+            <SectionView key={section.id} section={section} columns={2}>
+              {renderRows(section)}
+            </SectionView>
           ))}
         </div>
-      </div>
-
-      <Preview car={car} active={active} />
-
-      <div className="space-y-6">
-        {sections.map((section) => (
-          <div key={section.id}>
-            <div className="flex items-baseline gap-2 mb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wide text-gray-500">
-                {section.label}
-              </h3>
-              {section.sublabel && (
-                <span className="text-xs text-gray-400">{section.sublabel}</span>
-              )}
-            </div>
-            <div className="grid grid-cols-1 gap-3">
-              {section.rows.map((row) =>
-                row.type === "option" ? (
-                  <OptionRowView
-                    key={row.key}
-                    option={row.option}
-                    selectedIds={state.selectedOptionIds}
-                    containedBy={containedBy}
-                  />
-                ) : (
-                  <GroupRowView key={row.key} row={row} selected={selected} />
-                ),
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+      )}
 
       {noOptions && (
-        <div className="text-gray-500 italic p-4 bg-gray-50 rounded-lg text-center">
+        <div className="mt-4 text-gray-500 italic p-4 bg-gray-50 rounded-lg text-center">
           No additional options available for this model.
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
