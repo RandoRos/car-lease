@@ -28,6 +28,24 @@ export interface CarImages {
   full?: string;
 }
 
+/** Where a car's price/spec figures were read from. */
+export interface CarSource {
+  /** Official configurator, price list or spec sheet (https). */
+  url: string;
+  /** Day the figures were read, ISO "YYYY-MM-DD". */
+  retrieved: string;
+  /** Free text: build code, dealer quote no., anything the URL doesn't show. */
+  note?: string;
+}
+
+/** "required" | "recommended" | "full", the same keys as CarImages. */
+export type ImagePreset = keyof CarImages;
+
+/** Original manufacturer configurator URL for each preset image. `images` is
+ * what the app renders; #10 downloads these into public/ and repoints
+ * `images`, so the original stays on record. */
+export type CarImageSources = Partial<Record<ImagePreset, string>>;
+
 export interface Car {
   id: string;
   brand: string;
@@ -59,6 +77,10 @@ export interface Car {
   cropAnchor?: string;
   images?: CarImages;
   options?: CarOption[];
+  /** Where the price/spec figures came from. Optional: older cars predate it. */
+  source?: CarSource;
+  /** Configurator URL per preset image (see CarImageSources). */
+  imageSources?: CarImageSources;
 }
 
 /** One marginal CO2 bracket: `rate` applies to the portion at/above `from`. */

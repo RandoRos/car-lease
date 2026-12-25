@@ -1,0 +1,450 @@
+// Pure catalogue validator. No fs, no Vite: everything that depends on the
+// environment (public/ file list, car files on disk, today's date) comes in
+// through `ctx`, so each rule can be unit-tested with synthetic cars.
+import type { OptionSection } from "../sections.ts";
+import type { Car, Fuel, ImagePreset, Powertrain } from "../types.ts";
+
+export type Rule =
+  | "unique-car-id"
+  | "required-fields"
+  | "ranges"
+  | "contains-exists"
+  | "group-registered"
+  | "group-single-required"
+  | "unique-option-name"
+  | "local-image-exists"
+  | "image-unique-across-cars"
+  | "source-format"
+  | "catalogue-files"
+  | "option-id-format"
+  | "ev-zero-co2"
+  | "powertrain-fuel";
+
+export interface Problem {
+  rule: Rule;
+  carId: string;
+  /** Field path inside the car, e.g. "co2", "images.full", "options[8].name". */
+  path: string;
+  message: string;
+}
+
+/** A car module found on disk, `path` relative to catalogue/ ("bmw/x3_m50.ts"). */
+export interface CarFile {
+  path: string;
+  car: { id: string; brand: string };
+}
+
+export interface CatalogueContext {
+  groupLabels: Record<string, string>;
+  sections: OptionSection[];
+  /** Files under public/, as the app references them ("/images/x.jpg"). */
+  publicFiles: ReadonlySet<string>;
+  /** Car files on disk. Omit to skip the catalogue-files rule. */
+  carFiles?: CarFile[];
+  /** ISO "YYYY-MM-DD"; `source.retrieved` may not be later than this. */
+  today: string;
+}
+
+const POWERTRAINS: readonly Powertrain[] = ["ice", "phev", "ev"];
+const FUELS: readonly Fuel[] = ["petrol", "diesel", "phev", "electric"];
+const PRESETS: readonly ImagePreset[] = ["required", "recommended", "full"];
+
+// fuel drives the badge and powertrain drives the tax mass threshold; a
+// mismatch means one of them was copied from a neighbour and not updated.
+const FUELS_FOR: Record<Powertrain, readonly Fuel[]> = {
+  ev: ["electric"],
+  phev: ["phev"],
+  ice: ["petrol", "diesel"],
+};
+
+// Heuristic bounds that catch unit mistakes (kg vs t, € vs k€). täismass of
+// today's passenger cars sits well inside 1000–4000 kg; raise on purpose if a
+// real car exceeds it.
+const MASS_MIN = 1000;
+const MASS_MAX = 4000;
+const BASE_RATE_MAX = 10;
+
+/** Folder name for a brand: lowercase, spaces → "-" ("Mercedes-Benz" → "mercedes-benz"). */
+export function brandSlug(brand: string): string {
+  return brand.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
+const isText = (v: unknown): v is string =>
+  typeof v === "string" && v.trim() !== "";
+const isNum = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v);
+
+function isHttpsUrl(v: unknown): boolean {
+  if (typeof v !== "string") return false;
+  try {
+    return new URL(v).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isRealIsoDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(v + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+export function validateCatalogue(
+  cars: readonly Car[],
+  ctx: CatalogueContext,
+): Problem[] {
+  const problems: Problem[] = [];
+  const add = (rule: Rule, carId: string, path: string, message: string) =>
+    problems.push({ rule, carId, path, message });
+
+  const idCounts = new Map<string, number>();
+  for (const car of cars) idCounts.set(car.id, (idCounts.get(car.id) ?? 0) + 1);
+  const reportedDup = new Set<string>();
+  for (const car of cars) {
+    if ((idCounts.get(car.id) ?? 0) > 1 && !reportedDup.has(car.id)) {
+      reportedDup.add(car.id);
+      add(
+        "unique-car-id",
+        car.id,
+        "id",
+        `car id "${car.id}" is used ${idCounts.get(car.id)} times`,
+      );
+    }
+  }
+
+  const sectionGroups = new Set(ctx.sections.flatMap((s) => s.groups ?? []));
+  // url → the first car that uses it, for image-unique-across-cars.
+  const imageOwner = new Map<string, { carId: string; path: string }>();
+  const seenOptionIds = new Set<string>();
+
+  for (const car of cars) {
+    const id = isText(car.id) ? car.id : "<missing id>";
+
+    // required-fields
+    for (const key of ["id", "brand", "name"] as const) {
+      if (!isText(car[key]))
+        add("required-fields", id, key, `${key} must be a non-empty string`);
+    }
+    for (const key of [
+      "basePrice",
+      "discount",
+      "co2",
+      "mass",
+      "powerKw",
+    ] as const) {
+      if (!isNum(car[key]))
+        add("required-fields", id, key, `${key} must be a finite number`);
+    }
+    if (!POWERTRAINS.includes(car.powertrain)) {
+      add(
+        "required-fields",
+        id,
+        "powertrain",
+        `powertrain must be one of ${POWERTRAINS.join("|")}`,
+      );
+    }
+    if (!FUELS.includes(car.fuel)) {
+      add(
+        "required-fields",
+        id,
+        "fuel",
+        `fuel must be one of ${FUELS.join("|")}`,
+      );
+    }
+
+    // ranges (only for values that are numbers; required-fields covers the rest)
+    if (isNum(car.co2) && car.co2 < 0)
+      add("ranges", id, "co2", `co2 ${car.co2} must be ≥ 0`);
+    if (isNum(car.mass) && (car.mass < MASS_MIN || car.mass > MASS_MAX)) {
+      add(
+        "ranges",
+        id,
+        "mass",
+        `mass ${car.mass} kg is outside ${MASS_MIN}–${MASS_MAX} (täismass in kg?)`,
+      );
+    }
+    if (isNum(car.basePrice) && car.basePrice <= 0) {
+      add("ranges", id, "basePrice", `basePrice ${car.basePrice} must be > 0`);
+    }
+    if (isNum(car.powerKw) && car.powerKw <= 0) {
+      add("ranges", id, "powerKw", `powerKw ${car.powerKw} must be > 0`);
+    }
+    if (
+      isNum(car.discount) &&
+      isNum(car.basePrice) &&
+      (car.discount < 0 || car.discount >= car.basePrice)
+    ) {
+      add(
+        "ranges",
+        id,
+        "discount",
+        `discount ${car.discount} must be ≥ 0 and < basePrice ${car.basePrice}`,
+      );
+    }
+    for (const key of ["mtpl", "kasko"] as const) {
+      const v = car[key];
+      if (v !== undefined && !(isNum(v) && v >= 0))
+        add("ranges", id, key, `${key} ${v} must be a number ≥ 0`);
+    }
+    (car.kaskoOffers ?? []).forEach((v, i) => {
+      if (!(isNum(v) && v >= 0))
+        add(
+          "ranges",
+          id,
+          `kaskoOffers[${i}]`,
+          `kasko offer ${v} must be a number ≥ 0`,
+        );
+    });
+    if (
+      car.baseRate !== undefined &&
+      !(
+        isNum(car.baseRate) &&
+        car.baseRate >= 0 &&
+        car.baseRate <= BASE_RATE_MAX
+      )
+    ) {
+      add(
+        "ranges",
+        id,
+        "baseRate",
+        `baseRate ${car.baseRate} must be 0–${BASE_RATE_MAX} (percent)`,
+      );
+    }
+
+    // consistency
+    if (car.powertrain === "ev" && isNum(car.co2) && car.co2 !== 0) {
+      add("ev-zero-co2", id, "co2", `an ev must have co2 0, got ${car.co2}`);
+    }
+    if (
+      POWERTRAINS.includes(car.powertrain) &&
+      FUELS.includes(car.fuel) &&
+      !FUELS_FOR[car.powertrain].includes(car.fuel)
+    ) {
+      add(
+        "powertrain-fuel",
+        id,
+        "fuel",
+        `powertrain "${car.powertrain}" needs fuel ${FUELS_FOR[car.powertrain].join("|")}, got "${car.fuel}"`,
+      );
+    }
+
+    // options
+    const options = car.options ?? [];
+    const names = new Set(options.map((o) => o.name));
+    const firstIndexByName = new Map<string, number>();
+    const groupsChecked = new Set<string>();
+    const firstRequiredByGroup = new Map<string, number>();
+    options.forEach((option, i) => {
+      const at = `options[${i}]`;
+
+      if (option.id !== `${car.id}#${i}`) {
+        add(
+          "option-id-format",
+          id,
+          `${at}.id`,
+          `option id "${option.id}" should be "${car.id}#${i}"`,
+        );
+      }
+      if (seenOptionIds.has(option.id)) {
+        add(
+          "option-id-format",
+          id,
+          `${at}.id`,
+          `option id "${option.id}" is not unique`,
+        );
+      }
+      seenOptionIds.add(option.id);
+
+      if (!isText(option.name))
+        add(
+          "required-fields",
+          id,
+          `${at}.name`,
+          "option name must be a non-empty string",
+        );
+      if (!(isNum(option.price) && option.price >= 0)) {
+        add(
+          "ranges",
+          id,
+          `${at}.price`,
+          `option price ${option.price} must be a number ≥ 0`,
+        );
+      }
+
+      // `contains` and the "Sisaldub" pill match by name, so a duplicate name
+      // makes those lookups ambiguous.
+      const first = firstIndexByName.get(option.name);
+      if (first === undefined) firstIndexByName.set(option.name, i);
+      else
+        add(
+          "unique-option-name",
+          id,
+          `${at}.name`,
+          `option name "${option.name}" repeats options[${first}]`,
+        );
+
+      (option.contains ?? []).forEach((name, j) => {
+        if (name === option.name) {
+          add(
+            "contains-exists",
+            id,
+            `${at}.contains[${j}]`,
+            `"${option.name}" contains itself`,
+          );
+        } else if (!names.has(name)) {
+          add(
+            "contains-exists",
+            id,
+            `${at}.contains[${j}]`,
+            `"${name}" is not an option of ${id}`,
+          );
+        }
+      });
+
+      if (option.group !== undefined) {
+        const g = option.group;
+        if (!groupsChecked.has(g)) {
+          groupsChecked.add(g);
+          const missing: string[] = [];
+          if (!(g in ctx.groupLabels)) missing.push("a groupLabels entry");
+          if (!sectionGroups.has(g))
+            missing.push("an optionSections[].groups entry");
+          if (missing.length) {
+            add(
+              "group-registered",
+              id,
+              `${at}.group`,
+              `group "${g}" has no ${missing.join(" and no ")} in sections.ts`,
+            );
+          }
+        }
+        if (option.required) {
+          const firstReq = firstRequiredByGroup.get(g);
+          if (firstReq === undefined) firstRequiredByGroup.set(g, i);
+          else {
+            add(
+              "group-single-required",
+              id,
+              `${at}.required`,
+              `group "${g}" already has required options[${firstReq}]; a mutually-exclusive group can require only one`,
+            );
+          }
+        }
+      }
+    });
+
+    // images
+    const carUrls = new Map<string, string>(); // url → first path in this car
+    for (const preset of PRESETS) {
+      const src = car.images?.[preset];
+      if (src === undefined || src === "") continue;
+      const path = `images.${preset}`;
+      if (src.startsWith("/") && !ctx.publicFiles.has(src)) {
+        add("local-image-exists", id, path, `${src} does not exist in public/`);
+      }
+      if (!carUrls.has(src)) carUrls.set(src, path);
+    }
+
+    // source-format
+    if (car.source !== undefined) {
+      if (!isHttpsUrl(car.source.url)) {
+        add(
+          "source-format",
+          id,
+          "source.url",
+          `source.url "${car.source.url}" must be an https URL`,
+        );
+      }
+      if (!isRealIsoDate(car.source.retrieved)) {
+        add(
+          "source-format",
+          id,
+          "source.retrieved",
+          `source.retrieved "${car.source.retrieved}" must be a real YYYY-MM-DD date`,
+        );
+      } else if (car.source.retrieved > ctx.today) {
+        add(
+          "source-format",
+          id,
+          "source.retrieved",
+          `source.retrieved ${car.source.retrieved} is in the future`,
+        );
+      }
+    }
+    if (car.imageSources !== undefined) {
+      for (const [key, url] of Object.entries(car.imageSources)) {
+        const path = `imageSources.${key}`;
+        if (!PRESETS.includes(key as ImagePreset)) {
+          add(
+            "source-format",
+            id,
+            path,
+            `imageSources key "${key}" must be one of ${PRESETS.join("|")}`,
+          );
+        }
+        if (!isHttpsUrl(url))
+          add(
+            "source-format",
+            id,
+            path,
+            `imageSources.${key} must be an https URL`,
+          );
+        else if (!carUrls.has(url)) carUrls.set(url, path);
+      }
+    }
+
+    // image-unique-across-cars: the same car may reuse an image across
+    // presets; two different cars sharing one is a copy-paste leftover.
+    for (const [url, path] of carUrls) {
+      const owner = imageOwner.get(url);
+      if (owner === undefined) imageOwner.set(url, { carId: id, path });
+      else if (owner.carId !== id) {
+        add(
+          "image-unique-across-cars",
+          id,
+          path,
+          `same image as ${owner.carId}.${owner.path}`,
+        );
+      }
+    }
+  }
+
+  // catalogue-files: a car file that isn't in the ordered list in cars.ts
+  // would silently never show up.
+  if (ctx.carFiles) {
+    const fileIds = new Set<string>();
+    for (const file of ctx.carFiles) {
+      const { id, brand } = file.car;
+      fileIds.add(id);
+      const expected = `${brandSlug(brand)}/${id}.ts`;
+      if (file.path !== expected) {
+        add(
+          "catalogue-files",
+          id,
+          "file",
+          `catalogue/${file.path} should be catalogue/${expected}`,
+        );
+      }
+      if (!idCounts.has(id)) {
+        add(
+          "catalogue-files",
+          id,
+          "file",
+          `catalogue/${file.path} is not in the ordered car list in cars.ts`,
+        );
+      }
+    }
+    for (const car of cars) {
+      if (!fileIds.has(car.id)) {
+        add(
+          "catalogue-files",
+          car.id,
+          "file",
+          `no catalogue/<brand>/${car.id}.ts file exports this car`,
+        );
+      }
+    }
+  }
+
+  return problems;
+}
