@@ -59,9 +59,9 @@ src/
 
 ### State shape (`AppState`)
 
-`selectedCarId`, `selectedOptionIds: Set<string>`, `comparePreset`, `failedImages`, `downpaymentPercent`, `interestRate`, `residualPercent`, `leaseTerm`, and `ratesVersion` (bumped when the live EURIBOR changes so rate-dependent views re-derive).
+`selectedCarId`, `selectedOptionIds: Set<string>`, `comparePreset`, `failedImages`, `downpaymentPercent`, `interestRate`, `residualPercent`, `leaseTerm`, `ratesVersion` (bumped when the live EURIBOR changes so rate-dependent views re-derive), and `currentCar` (the user-editable baseline, see below).
 
-- Global hotkeys live in a `StoreProvider` effect: `1`/`2`/`3` apply presets, `R` resets. Guarded so typing in an input / dragging a range doesn't hijack keys.
+- Global hotkeys live in a `StoreProvider` effect: `1`/`2`/`3` apply presets, `R` resets the configuration. `reset` (R and the Header button) **keeps `currentCar`**; only the baseline form's own Reset (`resetBaseline`) restores the defaults. Guarded so typing in an input / dragging a range doesn't hijack keys.
 - Selecting a car snaps `interestRate` to that car's `effectiveInterestRate` (dealer spread + EURIBOR); the interest slider is still a free what-if override, and a "Reset to live" affordance shows when the value diverges.
 - Sliders are **controlled inputs**. React keeps their DOM nodes across renders, so the old vanilla "render-once + patch `[data-live]` spans" hack (which existed only to preserve pointer capture mid-drag) is unnecessary — don't reintroduce it.
 
@@ -151,13 +151,17 @@ The store fires the refresh in a `StoreProvider` effect and dispatches `ratesCha
 
 > **The ECB series is MONTHLY** (`FM/M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`). The daily series (`.D.`) was retired and now 404s. Monthly publishes a month-old average (e.g. today shows ~2.51 while the live daily fixing is ~2.6) — acceptable for a personal calculator, and the slider is a free override anyway. For the live daily rate you'd need a Vercel serverless `/api/euribor` proxy (deliberately not built — keeps the app fully static).
 
-### Baseline / current car (`src/domain/currentCar.ts`)
+### Baseline / current car (`src/domain/currentCar.ts`, `src/domain/baseline.ts`)
 
-`currentCar` is a full-shape "what I pay today" record (lease payment, tax, MTPL, kasko, fuel, maintenance, other) consumed by the TCO section. `baseline` (annualTax + monthlyPayment) is exported from the same file for the summary + mobile-bar delta lines.
+`defaultCurrentCar` in `currentCar.ts` holds the default "what I pay today" record (lease payment, tax, MTPL, kasko, fuel, maintenance, other). The live value is `state.currentCar`: seeded from the defaults, edited in the TCO Current card (`BaselineForm.tsx`, actions `setBaselineField` / `resetBaseline`), and read by the TCO section, the Financial Summary deltas and the mobile bar. Never import the defaults for display; read `state.currentCar`.
+
+- Units: `mtpl` ANNUAL €, `kasko` MONTHLY €, `annualTax` €/yr, everything else €/mo. Combine insurance via `insuranceForCurrent()`. `label` is fixed and not editable.
+- Persisted in `localStorage` under `carlease:currentCar` as `{"v":1,"currentCar":{...}}` (no `label`). The store does the IO (`loadBaseline`/`saveBaseline` in `store.tsx`, errors ignored); parsing and validation are pure in `baseline.ts` (`parseAmount` accepts `57,1` or `57.1`, rejects negative/non-numeric/exponent input; no maximum). A missing/invalid blob or unknown `v` gives the defaults, invalid fields fall back one by one. Defaults are not stored (the key is removed), and the hydrated value is never written back on load. A unit or shape change must bump `BASELINE_VERSION` and add a migration.
+- The baseline is deliberately not part of any shareable/URL state: it's personal data.
 
 ## Total Cost of Ownership (`src/components/Tco.tsx`)
 
-Two cards side-by-side — configured car vs current car — both per-month and per-year with a delta. Configured side sums `lease monthly + (annualTax + insuranceFor(car).annual)/12`; current side adds explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth`. Fuel/maintenance aren't modelled per-configured-car — add fields to the car object and extend `computeConfigured` if you want them.
+Two cards side-by-side — configured car vs current car — both per-month and per-year with a delta. Configured side sums `lease monthly + (annualTax + insuranceFor(car).annual)/12`; current side (`computeCurrent(state.currentCar)`) adds explicit `fuelPerMonth`, `maintenancePerMonth`, `otherPerMonth`. The Current card hosts the collapsed `BaselineForm`. Fuel/maintenance aren't modelled per-configured-car — add fields to the car object and extend `computeConfigured` if you want them.
 
 ## Common tasks
 

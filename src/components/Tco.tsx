@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
 import { formatDelta, formatEUR } from "../domain/format.ts";
 import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
 import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
 import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
-import { currentCar } from "../domain/currentCar.ts";
+import type { CurrentCar } from "../domain/types.ts";
 import type { AppState } from "../store/store.tsx";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
 import { Badge } from "./ui/Badge.tsx";
+import { BaselineForm } from "./BaselineForm.tsx";
 
 interface TcoRow {
   label: string;
@@ -48,8 +50,7 @@ function computeConfigured(state: AppState): TcoRow {
   };
 }
 
-function computeCurrent(): TcoRow {
-  const c = currentCar;
+function computeCurrent(c: CurrentCar): TcoRow {
   const lease = c.monthlyPayment || 0;
   const annualTax = c.annualTax || 0;
   const ins = insuranceForCurrent(c);
@@ -90,11 +91,13 @@ function TcoCard({
   deltaVsMonthly,
   deltaVsYearly,
   isConfigured,
+  children,
 }: {
   row: TcoRow;
   deltaVsMonthly: number | null;
   deltaVsYearly: number | null;
   isConfigured: boolean;
+  children?: ReactNode;
 }) {
   const deltaCls = (d: number | null) =>
     d == null
@@ -157,6 +160,7 @@ function TcoCard({
         )}
         {row.other > 0 && <Line label="Other (€/mo)" value={row.other} />}
       </div>
+      {children}
     </div>
   );
 }
@@ -164,7 +168,7 @@ function TcoCard({
 export function Tco() {
   const { state } = useStore();
   const configured = computeConfigured(state);
-  const current = computeCurrent();
+  const current = computeCurrent(state.currentCar);
   const deltaMonthly = configured.monthly - current.monthly;
   const deltaYearly = configured.yearly - current.yearly;
 
@@ -176,8 +180,8 @@ export function Tco() {
             Total Cost of Ownership
           </h2>
           <p className="text-xs text-gray-500 mt-1">
-            All recurring costs pro-rated. Edit your current-car numbers in{" "}
-            <code className="text-gray-600">src/domain/currentCar.ts</code>.
+            All recurring costs pro-rated. Edit your current-car numbers in
+            the Current card (saved in this browser).
           </p>
         </div>
       </div>
@@ -193,7 +197,9 @@ export function Tco() {
           deltaVsMonthly={null}
           deltaVsYearly={null}
           isConfigured={false}
-        />
+        >
+          <BaselineForm />
+        </TcoCard>
       </div>
     </div>
   );

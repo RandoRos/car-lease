@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { insuranceFor, kaskoAnnual, kaskoMonthly } from "./insurance.ts";
+import {
+  insuranceFor,
+  insuranceForCurrent,
+  kaskoAnnual,
+  kaskoMonthly,
+} from "./insurance.ts";
 
 describe("kaskoMonthly / kaskoAnnual", () => {
   it("uses the single kasko value when no offers", () => {
@@ -38,5 +43,27 @@ describe("insuranceFor — MTPL annual + kasko monthly combine to annual", () =>
     const ins = insuranceFor({ mtpl: 0, kaskoOffers: [80, 100] });
     expect(ins.kaskoMonthly).toBe(90);
     expect(ins.annual).toBe(1080);
+  });
+});
+
+describe("insuranceForCurrent — baseline mtpl annual + kasko monthly", () => {
+  it("combines the default baseline to annual 834.72 / monthly 69.56", () => {
+    // 149.52 + 57.1 × 12 = 149.52 + 685.2 = 834.72; / 12 = 69.56.
+    const ins = insuranceForCurrent({ mtpl: 149.52, kasko: 57.1 });
+    expect(ins.mtplAnnual).toBeCloseTo(149.52, 6);
+    expect(ins.kaskoMonthly).toBeCloseTo(57.1, 6);
+    expect(ins.kaskoAnnual).toBeCloseTo(685.2, 6);
+    expect(ins.annual).toBeCloseTo(834.72, 6);
+    expect(ins.monthly).toBeCloseTo(69.56, 6);
+  });
+
+  it("follows edited values as mtpl + kasko × 12", () => {
+    const ins = insuranceForCurrent({ mtpl: 240, kasko: 30 });
+    expect(ins.annual).toBe(600);
+    expect(ins.monthly).toBe(50);
+  });
+
+  it("is 0 when both are 0", () => {
+    expect(insuranceForCurrent({ mtpl: 0, kasko: 0 }).annual).toBe(0);
   });
 });

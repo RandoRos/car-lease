@@ -8,7 +8,6 @@ import { totalOptionsPrice } from "../domain/options.ts";
 import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
 import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
-import { baseline, currentCar } from "../domain/currentCar.ts";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
 import { Badge } from "./ui/Badge.tsx";
 
@@ -26,7 +25,7 @@ export function FinancialSummary() {
   const regTax = computeTaxFor(car, taxConfig.registration);
   const annualTax = computeTaxFor(car, taxConfig.annual);
   const ins = insuranceFor(car);
-  const currentIns = insuranceForCurrent(currentCar);
+  const currentIns = insuranceForCurrent(state.currentCar);
   const mtpl = ins.mtplAnnual; // annual €
   const kaskoMo = ins.kaskoMonthly; // monthly €
   const insurance = ins.annual; // combined annual €
@@ -44,8 +43,8 @@ export function FinancialSummary() {
     totalPrice,
     state,
   );
-  const annualTaxDelta = annualTax - baseline.annualTax;
-  const monthlyDelta = monthly - baseline.monthlyPayment;
+  const annualTaxDelta = annualTax - state.currentCar.annualTax;
+  const monthlyDelta = monthly - state.currentCar.monthlyPayment;
 
   const annualDeltaCls =
     annualTaxDelta > 0
@@ -206,7 +205,7 @@ export function FinancialSummary() {
             </span>
           </div>
           <div className="text-blue-200 text-xs mt-1">
-            vs {formatEUR(baseline.monthlyPayment)} current
+            vs {formatEUR(state.currentCar.monthlyPayment)} current
           </div>
           <div className="text-blue-200 text-xs mt-3 flex items-center">
             <svg
