@@ -8,6 +8,7 @@ import {
   IMAGE_PRESETS,
   isLocalImagePathFor,
 } from "../imageFiles.ts";
+import { modelKey } from "../models.ts";
 import type { Car, Fuel, ImagePreset, Powertrain } from "../types.ts";
 
 export type Rule =
@@ -26,7 +27,8 @@ export type Rule =
   | "catalogue-files"
   | "option-id-format"
   | "ev-zero-co2"
-  | "powertrain-fuel";
+  | "powertrain-fuel"
+  | "model-ev-mix";
 
 export interface Problem {
   rule: Rule;
@@ -459,6 +461,26 @@ export function validateCatalogue(
           `same image as ${owner.carId}.${owner.path}`,
         );
       }
+    }
+  }
+
+  // model-ev-mix: the owner's rule for #8 is that fully electric cars are
+  // their own model (the iX3 is not an X3), so variants under one model are
+  // either all ev or all ICE/PHEV. Disabled cars count too, so re-enabling
+  // one can't break the rule.
+  const firstOfModel = new Map<string, Car>();
+  for (const car of cars) {
+    if (!car.model) continue;
+    const key = modelKey(car);
+    const first = firstOfModel.get(key);
+    if (first === undefined) firstOfModel.set(key, car);
+    else if ((first.powertrain === "ev") !== (car.powertrain === "ev")) {
+      add(
+        "model-ev-mix",
+        car.id,
+        "model",
+        `model "${car.model}" mixes ${car.powertrain} ${car.id} with ${first.powertrain} ${first.id}; an ev must be its own model`,
+      );
     }
   }
 

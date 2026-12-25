@@ -493,4 +493,37 @@ describe("validateCatalogue rules", () => {
     const diesel = makeCar("a", { fuel: "diesel" });
     expect(validateCatalogue([diesel], testCtx())).toEqual([]);
   });
+
+  it("model-ev-mix: an ev tagged with the same model as an ICE car", () => {
+    const ice = makeCar("a", { model: "Test X" });
+    const ev = makeCar("b", {
+      model: "Test X",
+      powertrain: "ev",
+      fuel: "electric",
+      co2: 0,
+    });
+    expectProblem([ice, ev], "model-ev-mix", "b", "model");
+    // Disabled variants count too.
+    expectProblem(
+      [ice, { ...ev, disabled: true, images: undefined }],
+      "model-ev-mix",
+      "b",
+      "model",
+    );
+  });
+
+  it("model-ev-mix: ICE + PHEV, two evs, or another brand's model pass", () => {
+    const ice = makeCar("a", { model: "Test X" });
+    const phev = makeCar("b", { model: "Test X", powertrain: "phev", fuel: "phev" });
+    expect(validateCatalogue([ice, phev], testCtx())).toEqual([]);
+    const ev = { powertrain: "ev", fuel: "electric", co2: 0 } as const;
+    expect(
+      validateCatalogue(
+        [makeCar("a", { model: "Test E", ...ev }), makeCar("b", { model: "Test E", ...ev })],
+        testCtx(),
+      ),
+    ).toEqual([]);
+    const otherBrandEv = makeCar("b", { model: "Test X", brand: "Other", ...ev });
+    expect(validateCatalogue([ice, otherBrandEv], testCtx())).toEqual([]);
+  });
 });

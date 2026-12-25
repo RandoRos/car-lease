@@ -5,6 +5,7 @@ const car: RawCar = {
   id: "x3_30e",
   brand: "BMW",
   name: "BMW X3 30e",
+  model: "BMW X3",
   basePrice: 69200,
   discount: 13250,
   powertrain: "phev",
