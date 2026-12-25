@@ -10,6 +10,7 @@ import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
 import { Badge } from "./ui/Badge.tsx";
+import { AnimatedNumber } from "./ui/AnimatedNumber.tsx";
 
 const deltaClsLight = (d: number) =>
   d > 0 ? "text-red-400" : d < 0 ? "text-green-400" : "text-gray-500";
@@ -59,6 +60,10 @@ export function FinancialSummary() {
         ? "bg-green-500/20 text-green-200"
         : "bg-white/10 text-blue-100";
 
+  // Count up on car/option changes only. setParam (sliders) keeps the same
+  // Set, so drags snap; every option-changing action makes a new one.
+  const animateKey = [state.selectedCarId, state.selectedOptionIds];
+
   const estBadge = (
     <Badge tone="amberSoft" size="xs" uppercase className="tracking-wide">
       Est.
@@ -103,9 +108,12 @@ export function FinancialSummary() {
           <span className="text-gray-300 font-semibold text-base">
             Total Vehicle Price
           </span>
-          <span className="text-2xl font-bold text-white">
-            {formatEUR(totalPrice)}
-          </span>
+          <AnimatedNumber
+            value={totalPrice}
+            format={formatEUR}
+            animateKey={animateKey}
+            className="text-2xl font-bold text-white"
+          />
         </div>
 
         <div className="mt-6 pt-6 border-t border-gray-700 space-y-4">
@@ -192,10 +200,13 @@ export function FinancialSummary() {
           <div className="text-blue-100 text-sm font-medium mb-1 uppercase tracking-wider">
             Est. Monthly Payment
           </div>
-          <div className="flex items-baseline gap-3 flex-wrap">
-            <div className="text-4xl font-extrabold tracking-tight">
-              {formatEUR(monthly)}
-            </div>
+          <div className="flex items-baseline gap-3 flex-wrap [view-transition-name:monthly-summary]">
+            <AnimatedNumber
+              value={monthly}
+              format={formatEUR}
+              animateKey={animateKey}
+              className="text-4xl font-extrabold tracking-tight"
+            />
             <span
               className={
                 "text-sm font-bold px-2 py-0.5 rounded-full " + monthlyDeltaCls
