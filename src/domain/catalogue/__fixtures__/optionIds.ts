@@ -3,6 +3,8 @@
 // change if a car's options are reordered or a car id is renamed. Selections
 // and (later) shared URLs refer to these ids, so catalogue.test.ts asserts they
 // survive. New cars and appended options don't need an entry here.
+// mb_glcc_300 was in the snapshot and was deleted on the owner's request in #9;
+// removing a car doesn't renumber any other car's option ids.
 
 /** Car ids in catalogue order. Order drives the picker and the default car. */
 export const pinnedCarOrder: readonly string[] = [
@@ -11,7 +13,6 @@ export const pinnedCarOrder: readonly string[] = [
   "ix3_40",
   "bmw_530e",
   "mb_glc_300_eq",
-  "mb_glcc_300",
   "bmw_x5_40",
   "tesla_model_y",
   "polestar_4_coupe",
@@ -92,21 +93,6 @@ export const pinnedOptions: ReadonlyArray<{ id: string; name: string }> = [
   { id: "mb_glc_300_eq#12", name: "Klaasist panoraamkatus" },
   { id: "mb_glc_300_eq#13", name: "ARTICO kunstnahast nappa välimusega armatuurlaud" },
   { id: "mb_glc_300_eq#14", name: "Burmester® 3D helisüsteem" },
-  { id: "mb_glcc_300#0", name: "Custom metallic" },
-  { id: "mb_glcc_300#1", name: "Individual" },
-  { id: "mb_glcc_300#2", name: "Frozen (matt)" },
-  { id: "mb_glcc_300#3", name: "AMG Line Sport pakett" },
-  { id: "mb_glcc_300#4", name: "Night pakett" },
-  { id: "mb_glcc_300#5", name: "Advanced Plus" },
-  { id: "mb_glcc_300#6", name: "Premium" },
-  { id: "mb_glcc_300#7", name: "Premium Plus" },
-  { id: "mb_glcc_300#8", name: "Comfort plus pakett" },
-  { id: "mb_glcc_300#9", name: "Talvepakett" },
-  { id: "mb_glcc_300#10", name: "20\" AMG kergmetallveljed" },
-  { id: "mb_glcc_300#11", name: "20\" AMG mustad kergmetallveljed" },
-  { id: "mb_glcc_300#12", name: "Klaasist panoraamkatus" },
-  { id: "mb_glcc_300#13", name: "ARTICO kunstnahast nappa välimusega armatuurlaud" },
-  { id: "mb_glcc_300#14", name: "Burmester® 3D helisüsteem" },
   { id: "bmw_x5_40#0", name: "Custom metallic" },
   { id: "bmw_x5_40#1", name: "Individual" },
   { id: "bmw_x5_40#2", name: "Frozen (matt)" },

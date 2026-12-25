@@ -6,7 +6,6 @@ import ix3_40 from "./catalogue/bmw/ix3_40.ts";
 import x3_30e from "./catalogue/bmw/x3_30e.ts";
 import x3_m50 from "./catalogue/bmw/x3_m50.ts";
 import mb_glc_300_eq from "./catalogue/mercedes-benz/mb_glc_300_eq.ts";
-import mb_glcc_300 from "./catalogue/mercedes-benz/mb_glcc_300.ts";
 import polestar_4_coupe from "./catalogue/polestar/polestar_4_coupe.ts";
 import tesla_model_y from "./catalogue/tesla/tesla_model_y.ts";
 
@@ -20,7 +19,6 @@ const carsData: RawCar[] = [
   ix3_40,
   bmw_530e,
   mb_glc_300_eq,
-  mb_glcc_300,
   bmw_x5_40,
   tesla_model_y,
   polestar_4_coupe,
