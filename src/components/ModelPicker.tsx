@@ -1,8 +1,13 @@
 import type { Car } from "../domain/types.ts";
 import { activeCars } from "../domain/cars.ts";
 import { formatEUR } from "../domain/format.ts";
-import { selectedCar, useAppState, useDispatch } from "../store/store.tsx";
+import {
+  selectedCar,
+  useAppState,
+  useTransitionDispatch,
+} from "../store/store.tsx";
 import { FuelBadge } from "./FuelBadge.tsx";
+import { LiftCard } from "./ui/LiftCard.tsx";
 
 interface BrandGroup {
   brand: string;
@@ -24,23 +29,17 @@ function carsByBrand(list: Car[]): BrandGroup[] {
 }
 
 function Card({ car, isSelected }: { car: Car; isSelected: boolean }) {
-  const dispatch = useDispatch();
-  const cardCls = isSelected
-    ? "border-blue-600 bg-blue-50/50 shadow-md"
-    : "border-gray-100 hover:border-blue-300 hover:bg-gray-50";
+  const dispatch = useTransitionDispatch();
   return (
-    <label
-      className={
-        "relative flex flex-col p-4 border-2 rounded-xl cursor-pointer transition-all duration-200 " +
-        cardCls
-      }
-    >
+    <LiftCard selected={isSelected}>
       <input
         type="radio"
         name="carModel"
         checked={isSelected}
         onChange={() => dispatch({ type: "selectCar", carId: car.id })}
-        className="hidden"
+        // sr-only, not hidden: display:none took the radios out of the tab
+        // order, so the picker wasn't keyboard reachable.
+        className="sr-only"
       />
       <div className="flex items-start justify-between gap-2">
         <span className="font-bold text-lg text-gray-900">{car.name}</span>
@@ -64,7 +63,7 @@ function Card({ car, isSelected }: { car: Car; isSelected: boolean }) {
           </span>
         </div>
       </div>
-    </label>
+    </LiftCard>
   );
 }
 
