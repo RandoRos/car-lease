@@ -15,7 +15,7 @@ const car: RawCar = {
   mtpl: 168,
   kaskoOffers: [120, 81],
   baseRate: 1.85, // dealer interest spread in percent — effective rate = baseRate + EURIBOR 3M
-  images: {
+  imageSources: {
     required:
       "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331cqgv2Z7d7DEsHS9uAqsr%25P61U39IjAEKU9ZG19mwapPeqKe16l9iswTsFYrirxl5jAvmZ7dgMujNRUQvwFrDwCGy2os4NwwqH2BDFRQgBbpT2aKJfXRTVcwL9cvwJL5kIVJ9qIbABK7K4AxnHSMfzH1boIjeEeKIfl6gX4UOahE4rDrlE2hFVonzghJHFlFmtou%25KXKMYHSfWQWcD%25V1PaXVqfNEbnQ5V10s9OaNoE4riInRascZwBO5wrxRteJ2gZ857Mu1vRUgChZB35GvloRsUgp2XH5pav6jQ%25gEt2YDafv0Zjmqn12WGDyLOEjmuqTJIsD8yL3uBrqUQJdSeZLGJuzVMRJ0jSkNh5EkTVA0ogsUkNF4Hvrbm0Kc%252Z9T4WxfjRN2cP81D6JAxbUEqYtN89GsLm7BUiprJymRGw6ZuTneptYRSY0c67m5VmHEYCygNyOomlTv0TceyX3243xZTQdjcdX13azDxzhcdnkq8ko7zOALUBykkIFJGe2CABNSvqJunlO30iyMV7sYlvAEKCpL0UOOPox1qjn3DXYuqCl19%25UsDOPFa2VGqTMuAvHWpHAms8L2OByXq3fbYGOHRL10tq3D%25JE47BdqfML8mzB1",
     recommended:

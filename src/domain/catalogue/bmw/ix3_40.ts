@@ -15,6 +15,11 @@ const car: RawCar = {
   kaskoOffers: [133, 90],
   baseRate: 1.49,
   images: {
+    required: "/images/cars/ix3_40/required.webp",
+    recommended: "/images/cars/ix3_40/recommended.webp",
+    full: "/images/cars/ix3_40/full.webp",
+  },
+  imageSources: {
     required:
       "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331c9Nv2Z7d5yKlHS9gwyljT5lkQM370jreTQLTKs8VNP05P6wiDbH8wlD7Z9cvt3OleifG70qbX0x1RCzPhe00QGayXqiGtySE5CpLnFUi5Bo0aVo70nawjmBnVQmSDyLcLhDH6kI3F2kKSzmlTWTLmF8stUhfYpdWhbXb8WCdqBz62tdnkq8cnCzOALUx%25skIFJG8WxABKupUP9FeWS6GjmKMPVYXw9WhbNmQhVPo90yackbHi4TnRF9%25wc3bKHiftxd92hw178zifltECUkwet7slGATOECrXpF3gjlZQ6KdvHXRaYWBAAQ5nmPeisagOybMDCnvIT9hqcO2B3iohzIjedweCXBDMztMGmeqhk7hl4MLoACuTKhJHFlSLOou%25KXVJ1HS9P3AKWL2JeiPlO5gpn23HGfvQFilJJE47UAzLekjnWAv2Urxlcqgv2Z7d3pkUHS94mvhB56kiyXqdIpuMwuIC4bT6vjlZyQVo7ivu8TNF1yQmS30KEjayVqTbCnjN",
     recommended:

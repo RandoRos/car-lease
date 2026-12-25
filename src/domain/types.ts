@@ -41,9 +41,10 @@ export interface CarSource {
 /** "required" | "recommended" | "full", the same keys as CarImages. */
 export type ImagePreset = keyof CarImages;
 
-/** Original manufacturer configurator URL for each preset image. `images` is
- * what the app renders; #10 downloads these into public/ and repoints
- * `images`, so the original stays on record. */
+/** Original manufacturer configurator URL for each preset image.
+ * `npm run images:fetch` downloads these into
+ * public/images/cars/<carId>/<preset>.<ext>; `images` points at those local
+ * files, so the app never hotlinks and the source stays on record. */
 export type CarImageSources = Partial<Record<ImagePreset, string>>;
 
 export interface Car {

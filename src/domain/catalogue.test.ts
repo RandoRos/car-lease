@@ -96,13 +96,6 @@ const KNOWN_ISSUES: KnownIssue[] = [
     why: "/images/bmw_x5_50e-full.jpg is not in public/",
   },
   {
-    rule: "image-unique-across-cars",
-    carId: "polestar_4_coupe",
-    path: "images.full",
-    ref: "#11",
-    why: "Polestar 4 full image is tesla_model_y's Model Y render",
-  },
-  {
     rule: "unique-option-name",
     carId: "x3_m50",
     path: "options[8].name",

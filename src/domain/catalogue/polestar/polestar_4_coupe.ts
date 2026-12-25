@@ -17,12 +17,17 @@ const car: RawCar = {
   cropWidth: 110,
   cropAnchor: "center",
   images: {
+    required: "/images/cars/polestar_4_coupe/required.webp",
+    recommended: "/images/cars/polestar_4_coupe/recommended.webp",
+  },
+  imageSources: {
     required:
       "https://car-images.polestar.com/814/2027/summary/XCOMFO/PA/72900/P04300/19/_/_/_/_/1/221010/default/1.jpg?q=65&w=4096",
     recommended:
       "https://car-images.polestar.com/814/2027/summary/XCOMFO/PA/70700/P03200/19/_/_/XPLUSS/221001/1/221010/default/1.jpg?q=65&w=4096",
-    full: "https://static-assets.tesla.com/configurator/compositor?context=design_studio_2&options=$MTY53,$PPSW,$WY21A,$IPW14&view=FRONT34&model=my&size=1920&bkba_opt=2&crop=0,0,0,0&overlay=0&",
   },
+  // No full image yet: the old one was the Model Y render (#11). The preview
+  // falls back to recommended.
   options: [
     // Tesla-specific paint palette (Stealth Grey is the free standard —
     // implicit, no entry). Prices in EUR from tesla.com/et_EE.

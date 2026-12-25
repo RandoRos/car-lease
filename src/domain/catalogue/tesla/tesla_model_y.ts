@@ -17,6 +17,11 @@ const car: RawCar = {
   cropWidth: 150,
   cropAnchor: "center",
   images: {
+    required: "/images/cars/tesla_model_y/required.jpg",
+    recommended: "/images/cars/tesla_model_y/recommended.jpg",
+    full: "/images/cars/tesla_model_y/full.jpg",
+  },
+  imageSources: {
     required:
       "https://static-assets.tesla.com/configurator/compositor?context=design_studio_2&options=$MTY86,$PPSW,$WY19P,$IPW16&view=FRONT34&model=my&size=1920&bkba_opt=2&crop=0,0,0,0&overlay=0&",
     recommended:
