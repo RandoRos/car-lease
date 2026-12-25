@@ -76,14 +76,15 @@ export const carTemplate = {
   // Preview crop: width in percent (>100 zooms) and CSS object-position.
   cropWidth: 100,
   cropAnchor: "left",
-  // What the app renders per preset: an https URL or a local "/images/…"
-  // path under public/. Never reuse another car's image.
+  // What the app renders per preset: always a local path written by
+  // `npm run images:fetch` (extension from the downloaded bytes). Never a URL.
   images: {
-    required: "https://TODO",
-    recommended: "https://TODO",
-    full: "https://TODO",
+    required: "/images/cars/TODO/required.webp",
+    recommended: "/images/cars/TODO/recommended.webp",
+    full: "/images/cars/TODO/full.webp",
   },
-  // Original configurator image URL per preset (https), kept on record.
+  // Configurator image URL per preset (https), copied from the manufacturer's
+  // configurator. images:fetch downloads these. Never reuse another car's.
   imageSources: {
     required: "https://TODO",
     recommended: "https://TODO",
