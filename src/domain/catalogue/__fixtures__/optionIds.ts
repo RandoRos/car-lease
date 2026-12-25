@@ -8,8 +8,8 @@
 
 /** Car ids in catalogue order. Order drives the picker and the default car. */
 export const pinnedCarOrder: readonly string[] = [
-  "x3_30e",
   "x3_m50",
+  "x3_30e",
   "ix3_40",
   "bmw_530e",
   "mb_glc_300_eq",
