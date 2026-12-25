@@ -7,8 +7,11 @@ import {
   monthlyPayment,
   totalPrice,
 } from "./pricing.ts";
-import { totalOptionsPrice } from "./options.ts";
+import { optionsForPreset, totalOptionsPrice } from "./options.ts";
 import { taxConfig } from "./taxConfig.ts";
+import { computeTaxFor } from "./tax.ts";
+import { activeCars } from "./cars.ts";
+import { presets } from "./presets.ts";
 
 const params: LeaseParams = {
   downpaymentPercent: 10,
@@ -86,6 +89,20 @@ describe("totalPrice", () => {
   it("omits registration tax when no config passed", () => {
     const car = makeCar({ basePrice: 50000, discount: 2000 });
     expect(totalPrice(car, [], undefined)).toBe(discountedBase(car));
+  });
+  // FinancialSummary used to sum these three inline; pin that totalPrice()
+  // matches that sum exactly (not just closely) for every real car + preset.
+  it("matches discountedBase + options + regTax for every active car at each preset", () => {
+    for (const car of activeCars) {
+      for (const preset of presets) {
+        const opts = optionsForPreset(car, preset);
+        const inline =
+          discountedBase(car) +
+          totalOptionsPrice(opts) +
+          computeTaxFor(car, taxConfig.registration);
+        expect(totalPrice(car, opts, taxConfig), `${car.id} @ ${preset.id}`).toBe(inline);
+      }
+    }
   });
 });
 
