@@ -1,8 +1,8 @@
-import { useDispatch } from "../store/store.tsx";
+import { useTransitionDispatch } from "../store/store.tsx";
 import { Button } from "./ui/Button.tsx";
 
 export function Header() {
-  const dispatch = useDispatch();
+  const dispatch = useTransitionDispatch();
   return (
     <header className="mb-6 md:mb-8 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">

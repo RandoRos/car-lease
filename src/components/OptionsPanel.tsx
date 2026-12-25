@@ -1,9 +1,16 @@
+import { useRef } from "react";
 import type { Car, CarOption } from "../domain/types.ts";
 import { presets } from "../domain/presets.ts";
 import { activePreset, containedByMap } from "../domain/options.ts";
 import { optionSectionRows, type OptionRow } from "../domain/sections.ts";
 import { formatEUR } from "../domain/format.ts";
-import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+import {
+  selectedCar,
+  selectedOptions,
+  useStore,
+  useTransitionDispatch,
+} from "../store/store.tsx";
+import { useTilt } from "./useTilt.ts";
 import { Button } from "./ui/Button.tsx";
 import { Badge } from "./ui/Badge.tsx";
 
@@ -196,6 +203,8 @@ function GroupRowView({
 
 function Preview({ car, active }: { car: Car; active: string | null }) {
   const { state, dispatch } = useStore();
+  const previewRef = useRef<HTMLDivElement>(null);
+  useTilt(previewRef);
   const previewSrc = previewImage(car, active);
   const failed = !!state.failedImages[previewSrc];
 
@@ -215,36 +224,54 @@ function Preview({ car, active }: { car: Car; active: string | null }) {
     ? "absolute top-0 h-full max-w-none object-cover"
     : "absolute inset-0 h-full w-full max-w-none object-cover";
 
+  const hasImage = !!previewSrc && !failed;
+  // view-transition-name sits on this clipped box, not the tilting stage: a
+  // named element's snapshot includes overflowing descendants, so naming the
+  // stage would show the full oversize (cropWidth) image during the fade.
   return (
-    <div className="relative mb-5 rounded-xl overflow-hidden border border-gray-200 bg-gradient-to-br from-gray-50 to-gray-100 aspect-[16/9]">
-      {previewSrc && !failed ? (
-        <img
-          src={previewSrc}
-          alt={car.name + " — " + previewLabel(active)}
-          className={imgPosCls}
-          style={imgStyle}
-          onError={() => dispatch({ type: "setImageFailed", src: previewSrc })}
-        />
-      ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
-          <svg
-            className="w-12 h-12 mb-2"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.5}
-              d="M3 13l2-5a2 2 0 011.9-1.4h10.2A2 2 0 0119 8l2 5m-18 0v4a1 1 0 001 1h1a1 1 0 001-1v-1h12v1a1 1 0 001 1h1a1 1 0 001-1v-4m-18 0h18M6.5 13.5h.01M17.5 13.5h.01"
-            />
-          </svg>
-          <span className="text-sm font-medium">{car.name}</span>
-          <span className="text-xs">Image coming soon</span>
-        </div>
-      )}
+    <div
+      ref={previewRef}
+      className="relative mb-5 rounded-xl overflow-hidden border border-gray-200 studio-backdrop aspect-[16/9] perspective-[900px] [view-transition-name:preview]"
+    >
+      {/* Tilt goes on this stage, not the <img>: center-anchored cars already
+          use the img's own transform for translateX(-50%). */}
+      <div className="absolute inset-0 tilt-stage">
+        {hasImage && (
+          <div
+            aria-hidden="true"
+            className="absolute left-[12%] right-[12%] bottom-[4%] h-[16%] floor-shadow"
+          />
+        )}
+        {hasImage ? (
+          <img
+            data-vt-await
+            src={previewSrc}
+            alt={car.name + " — " + previewLabel(active)}
+            className={imgPosCls}
+            style={imgStyle}
+            onError={() => dispatch({ type: "setImageFailed", src: previewSrc })}
+          />
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-gray-400">
+            <svg
+              className="w-12 h-12 mb-2"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.5}
+                d="M3 13l2-5a2 2 0 011.9-1.4h10.2A2 2 0 0119 8l2 5m-18 0v4a1 1 0 001 1h1a1 1 0 001-1v-1h12v1a1 1 0 001 1h1a1 1 0 001-1v-4m-18 0h18M6.5 13.5h.01M17.5 13.5h.01"
+              />
+            </svg>
+            <span className="text-sm font-medium">{car.name}</span>
+            <span className="text-xs">Image coming soon</span>
+          </div>
+        )}
+      </div>
       <span className="absolute top-3 left-3 bg-black/60 text-white text-xs font-semibold px-2.5 py-1 rounded-full backdrop-blur-sm">
         {previewLabel(active)}
       </span>
@@ -253,7 +280,8 @@ function Preview({ car, active }: { car: Car; active: string | null }) {
 }
 
 export function OptionsPanel() {
-  const { state, dispatch } = useStore();
+  const { state } = useStore();
+  const transitionDispatch = useTransitionDispatch();
   const car = selectedCar(state);
   const selected = selectedOptions(state);
   const containedBy = containedByMap(selected);
@@ -279,7 +307,7 @@ export function OptionsPanel() {
               size="md"
               active={active === preset.id}
               onClick={() =>
-                dispatch({ type: "applyPreset", presetId: preset.id })
+                transitionDispatch({ type: "applyPreset", presetId: preset.id })
               }
               title={"Shortcut: " + (PRESET_KEY[preset.id] || "")}
             >
