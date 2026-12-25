@@ -11,7 +11,8 @@
       "env": {
         "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}",
         "GITHUB_TOOLSETS": "issues,pull_requests"
-      }
+      },
+      "disabledTools": ["merge_pull_request"]
     }
   }
 }
