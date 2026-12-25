@@ -166,7 +166,7 @@ describe("variantLabel", () => {
 });
 
 describe("variantOptionLabel", () => {
-  it("lists variant, kW, fuel and the discounted price", () => {
+  it("lists variant, discounted price, kW and fuel", () => {
     const c = car("a", {
       name: "BMW X3 30e",
       model: "BMW X3",
@@ -177,7 +177,7 @@ describe("variantOptionLabel", () => {
       discount: 13250,
     });
     expect(variantOptionLabel(c)).toBe(
-      `30e · 220 kW · Plug-in Hybrid · ${formatEUR(55950)}`,
+      `30e · ${formatEUR(55950)} · 220 kW · Plug-in Hybrid`,
     );
   });
 });

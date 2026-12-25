@@ -92,13 +92,18 @@ export function variantLabel(car: Car): string {
 }
 
 /** One line per variant in the dropdown, e.g.
- * "M50 · 293 kW · Petrol · 69 790,00 €". A native <option> holds text only,
- * so the fuel is spelled out instead of the badge. */
+ * "M50 · 69 790,00 € · 293 kW · Petrol". A native <option> holds text only,
+ * so the fuel is spelled out instead of the badge. Name and price come first
+ * because the closed select on a narrow card clips the tail, and the card
+ * already shows kW and fuel for the shown variant. */
 export function variantOptionLabel(car: Car): string {
   const kw = car.powerKw ? car.powerKw + " kW" : "—";
-  return [variantLabel(car), kw, fuelInfo(car).label, formatEUR(discountedBase(car))].join(
-    " · ",
-  );
+  return [
+    variantLabel(car),
+    formatEUR(discountedBase(car)),
+    kw,
+    fuelInfo(car).label,
+  ].join(" · ");
 }
 
 /** The variant a model card shows: the selected car if it is one of the
