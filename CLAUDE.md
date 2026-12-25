@@ -40,8 +40,14 @@ src/
     rates.ts          euribor3m + effectiveInterestRate()
     ratesFetch.ts     ECB live fetch (cached in localStorage)
     currentCar.ts     "What I pay today" baseline for TCO + deltas
-    cars.ts           The car catalogue (data-heavy) + paintOptions() factory
-    *.test.ts         Vitest suites (tax, pricing, insurance)
+    cars.ts           Ordered car list (imports) + option-id stamping → cars / activeCars
+    catalogue/        The car data, one file per car
+      <brand>/<carId>.ts  One RawCar each (bmw/, mercedes-benz/, tesla/, polestar/)
+      shared.ts       RawCar / RawCarOption types + paintOptions() factory
+      _template.ts    Every Car field with unit + where to find it (not imported)
+      validate.ts     Pure validateCatalogue(cars, ctx) — catalogue rules
+      __fixtures__/   Pinned car order + option id→name pairs
+    *.test.ts         Vitest suites (tax, pricing, insurance, options, rates, catalogue)
   components/         One .tsx per UI region (JSX)
     ui/               Local presentational primitives (no deps, no Radix)
       cn.ts           Tiny className joiner
@@ -52,7 +58,7 @@ src/
 
 ### Architecture
 
-- **`src/domain/` is pure and React-free** — plain TS functions + typed data. It's the app's value and the unit-tested part (`tax.test.ts`, `pricing.test.ts`). Prefer adding logic here, not in components.
+- **`src/domain/` is pure and React-free** — plain TS functions + typed data. It's the app's value and the unit-tested part (`tax.test.ts`, `pricing.test.ts`, `catalogue.test.ts`, …). Prefer adding logic here, not in components.
 - **`src/components/` is the view** — each region is a component that reads state via `useStore()` and renders JSX. JSX escapes text by default, so there's no manual `esc()` anymore.
 - **`src/components/ui/` holds local presentational primitives** — `Button` (pill/outline), `Badge` (tone-based pill labels), `Field` (slider label+control+hint), and the `cn()` joiner. Plain local components, **no Radix / shadcn / runtime deps**. Reuse these for any new button, pill label, or labelled control instead of hand-rolling Tailwind class strings; add a tone/variant here rather than a one-off className. (shadcn was considered and deliberately skipped — the app has ~5 reusable primitives and doesn't warrant the Radix footprint.)
 - **`src/store/store.tsx` is the single store** — a `useReducer` behind **two** contexts: `StateContext` (changes every update) and `DispatchContext` (stable, never changes). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components (buttons — they never re-render on state changes), and `useStore()` = both, for components that need each. The reducer owns every state transition; components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …). Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options. Prefer `useDispatch()` alone in pure-button components (Header, ModelPicker's Card) so they don't subscribe to state.
@@ -67,9 +73,15 @@ src/
 
 ## Data model
 
-### Cars (`src/domain/cars.ts`)
+### Cars (`src/domain/catalogue/`, `src/domain/cars.ts`)
 
-Options are declared **without** an `id`; the id-assignment loop at the bottom stamps a stable `id = "<carId>#<index>"` onto each so state can track selections as `Set<string>`. `RawCar`/`RawCarOption` model that pre-id input shape; the loop produces the exported `Car[]`. **Reordering options in a car's array invalidates their ids** — fine here (no persistence), just be aware.
+Each car lives in its own file, `src/domain/catalogue/<brand>/<carId>.ts` (brand folder = brand lowercased, spaces → `-`), as `const car: RawCar = {…}; export default car;`. `cars.ts` imports them into an **explicit ordered list**; that order drives the model picker, brand sections and the default car (`activeCars[0]`, currently `x3_m50`). Car files import only `catalogue/shared.ts` (types + `paintOptions`), never `cars.ts`, to avoid an import cycle.
+
+Options are declared **without** an `id`; the id-assignment loop in `cars.ts` stamps a stable `id = "<carId>#<index>"` onto each so state can track selections as `Set<string>`. `RawCar`/`RawCarOption` (in `catalogue/shared.ts`) model that pre-id input shape; the loop produces the exported `Car[]`. **Reordering options in a car's array invalidates their ids.** `catalogue.test.ts` pins every existing option id → name (`catalogue/__fixtures__/optionIds.ts`) and the car order, so a reorder or rename fails the test; appended options and new cars don't need a fixture change.
+
+**Validation (`catalogue/validate.ts`, run by `catalogue.test.ts`).** Every car in `cars` (disabled ones too) is checked for: unique car ids; required fields and enum values; ranges (`co2 ≥ 0`, `mass` 1000–4000 kg, `basePrice > 0`, `powerKw > 0`, `0 ≤ discount < basePrice`, option prices / `mtpl` / `kasko` / `kaskoOffers` ≥ 0, `baseRate` 0–10); `contains` names exist on the same car; groups registered in `sections.ts`; at most one `required` per group; unique option names per car; local `/images/…` paths exist in `public/`; no image URL shared between two cars; `source` / `imageSources` format; every car file is in the ordered list and named `<brand>/<carId>.ts`; option ids are `<carId>#<index>`; `ev ⇒ co2 === 0`; powertrain↔fuel pairing (ev↔electric, phev↔phev, ice↔petrol|diesel). Known data problems that need owner values sit in `KNOWN_ISSUES` in the test (shown as todos); a stale entry fails, so remove it in the PR that fixes the data. Never invent a value to clear one.
+
+**Where the figures come from.** `catalogue/_template.ts` documents every field. `mass` is **täismass** (maximum/gross laden mass), not tühimass or curb weight: both Estonian taxes use it (MSMS § 12, LS § 190²²; defined in LS § 2 p 89). `co2` is WLTP combined g/km; prices are € incl. VAT.
 
 Each car (see `Car` in `types.ts`):
 
@@ -85,6 +97,8 @@ Each car (see `Car` in `types.ts`):
   kasko?, kaskoOffers?,                // kasko — MONTHLY € (single or offers[])
   cropWidth?, cropAnchor?,             // preview image cropping — see below
   images?: { required, recommended, full },
+  imageSources?: { required?, recommended?, full? }, // original configurator image URLs (https)
+  source?: { url, retrieved: "YYYY-MM-DD", note? }, // where the figures were read, and when
   options?: [ ... ],
 }
 ```
@@ -114,7 +128,7 @@ Preview image cropping: `cropWidth` (number percent or CSS width; >100 zooms/cro
 }
 ```
 
-`paintOptions({ exclude?, required? })` in `cars.ts` is the standard 3-tier paint group factory. Pass `required: true` to force Custom metallic as the dealer floor.
+`paintOptions({ exclude?, required? })` in `catalogue/shared.ts` is the standard 3-tier paint group factory. Pass `required: true` to force Custom metallic as the dealer floor.
 
 ### Groups & sections (`src/domain/sections.ts`)
 
@@ -161,7 +175,7 @@ Two cards side-by-side — configured car vs current car — both per-month and 
 
 ## Common tasks
 
-**Add a car**: add an object to the `carsData` array in `src/domain/cars.ts`. Ids are stamped automatically by the bottom loop. The brand section, comparison row, and financials all pick it up.
+**Add a car**: copy `src/domain/catalogue/_template.ts` to `src/domain/catalogue/<brand>/<carId>.ts`, fill it from the official configurator (incl. `source`), and add its import to the ordered list in `src/domain/cars.ts` where it should appear. Ids are stamped automatically. The brand section, comparison row, and financials all pick it up; `catalogue.test.ts` validates it. See `.kiro/skills/add-car/SKILL.md`.
 
 **Add kasko quotes**: set `kaskoOffers: [82, 89, 96]` (MONTHLY €) on the car — the app averages them and shows "avg of N". For a single quote use `kasko: 89` (also monthly). MTPL stays annual. See `src/domain/insurance.ts`.
 
@@ -182,6 +196,6 @@ Two cards side-by-side — configured car vs current car — both per-month and 
 
 ## Known quirks
 
-- X3 M50 has two rim options named identically ("Star-spoke style 1037 M") at different prices — likely a data typo, left alone; option ids differ so the app still works.
-- `bmw_x5_30d`'s `images.full` accidentally points at `bmw_x5_50e-full.jpg`. Fix when real X5 30d artwork exists.
+- X3 M50 has two rim options named identically ("Star-spoke style 1037 M") at different prices — likely a data typo, left alone; option ids differ so the app still works. Listed in `KNOWN_ISSUES` (unique-option-name) pending the owner's decision on #9.
+- `bmw_x5_40` points `images.recommended` / `images.full` at `/images/bmw_x5_30d-recommended.jpg` / `/images/bmw_x5_50e-full.jpg`, which aren't in `public/`; `polestar_4_coupe.images.full` is the Tesla Model Y render. Both tracked in #11 and listed in `KNOWN_ISSUES`.
 - Some car image URLs don't resolve; the preview falls back to a styled "Image coming soon" placeholder via the `<img onError>` handler in `OptionsPanel`.

@@ -1,7 +1,8 @@
 // Template for a new car. Copy to catalogue/<brand>/<carId>.ts (brand folder =
 // brand lowercased, spaces → "-"), fill every value from an official source,
-// rename `carTemplate` to `car` + `export default car;`, and add the import to
-// the ordered list in domain/cars.ts. Delete fields that don't apply (all
+// turn `export const carTemplate = {…} satisfies Required<RawCar>` into
+// `const car: RawCar = {…}; export default car;`, and add the import to the
+// ordered list in domain/cars.ts. Delete fields that don't apply (all
 // optional ones can go). Never guess a figure: leave it out and ask.
 //
 // The placeholders below deliberately fail catalogue.test.ts, so a car copied

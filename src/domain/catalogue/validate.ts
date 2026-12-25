@@ -306,15 +306,15 @@ export function validateCatalogue(
         if (!groupsChecked.has(g)) {
           groupsChecked.add(g);
           const missing: string[] = [];
-          if (!(g in ctx.groupLabels)) missing.push("a groupLabels entry");
+          if (!Object.hasOwn(ctx.groupLabels, g)) missing.push("groupLabels");
           if (!sectionGroups.has(g))
-            missing.push("an optionSections[].groups entry");
+            missing.push("any optionSections[].groups");
           if (missing.length) {
             add(
               "group-registered",
               id,
               `${at}.group`,
-              `group "${g}" has no ${missing.join(" and no ")} in sections.ts`,
+              `group "${g}" is missing from ${missing.join(" and ")} in sections.ts`,
             );
           }
         }
