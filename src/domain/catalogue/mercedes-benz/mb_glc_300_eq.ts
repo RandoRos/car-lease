@@ -18,8 +18,8 @@ const car: RawCar = {
   cropAnchor: "left",
   images: {
     required: "/images/cars/mb_glc_300_eq/required.avif",
-    recommended: "/images/cars/mb_glc_300_eq/recommended.png",
-    full: "/images/cars/mb_glc_300_eq/full.png",
+    recommended: "/images/cars/mb_glc_300_eq/recommended.avif",
+    full: "/images/cars/mb_glc_300_eq/full.avif",
   },
   imageSources: {
     required:
