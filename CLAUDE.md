@@ -5,7 +5,7 @@ Single-page browser app that lets a buyer configure a car, tweak lease terms, an
 ## Stack
 
 - **Vite 6** + **React 19** + **TypeScript** (strict), **Tailwind CSS v4** (via `@tailwindcss/vite`), **Vitest** for unit tests. **React Compiler 1.0** (`babel-plugin-react-compiler`) auto-memoizes at build time — do NOT hand-write `useMemo`/`useCallback`/`React.memo`; let the compiler do it.
-- pnpm/npm — the repo uses npm (`package-lock.json`). Node ≥ 22.12 (Vite's engine floor; `@vitejs/plugin-react` warns below it).
+- pnpm/npm — the repo uses npm (`package-lock.json`). Node ≥ 22.12, declared in `package.json` `engines.node` (`>=22.12`). Vite 6 itself accepts Node 18/20/22; the 22.12 floor comes from `@vitejs/plugin-react` 5 (`^20.19.0 || >=22.12.0`), and Node 20 is dropped because it is EOL and Vercel no longer offers it.
 - No backend, no DB. The only runtime network call is a client-side EURIBOR fetch to the ECB (see below). The build is a fully static `dist/` — Vercel auto-detects the Vite preset (build `npm run build`, output `dist/`), no `vercel.json` needed.
 
 > This was ported from a vanilla, no-build IIFE app (`window.CarLease` namespace, string-template `innerHTML` rendering). That version is gone. If you see references to `window.CarLease`, `js/lib/*`, `configurator.html`, or `legacy.html`, they're stale.
