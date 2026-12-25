@@ -15,11 +15,15 @@ Single-page browser app that lets a buyer configure a car, tweak lease terms, an
 - `npm install`, then `npm run dev` (Vite dev server). It no longer opens from `file://` — it needs the dev server or a built `dist/`.
 - `npm run build` → typecheck (`tsc -b`) + Vite build to `dist/`. `npm run preview` serves the build.
 - `npm test` → Vitest (unit tests for the domain layer). `npm run typecheck` → `tsc -b --noEmit`.
+- `npm run images:fetch [-- --force]` → downloads car preview images from `imageSources` into `public/images/cars/` (see "Car images" below). Only needed when adding or changing an image; the files are committed.
 
 ## Layout
 
 ```
 index.html            Vite entry (mounts #root)
+scripts/
+  fetch-images.mjs    npm run images:fetch — IO glue around domain/imageFiles.ts
+public/images/cars/<carId>/<preset>.<ext>   Downloaded preview images (committed)
 src/
   main.tsx            React root + imports index.css
   index.css           Tailwind v4 entry (@import "tailwindcss") + fonts + scrollbar
@@ -41,6 +45,7 @@ src/
     ratesFetch.ts     ECB live fetch (cached in localStorage)
     currentCar.ts     "What I pay today" baseline for TCO + deltas
     cars.ts           Ordered car list (imports) + option-id stamping → cars / activeCars
+    imageFiles.ts     Pure helpers for images:fetch + image rules (paths, magic bytes, plan)
     catalogue/        The car data, one file per car
       <brand>/<carId>.ts  One RawCar each (bmw/, mercedes-benz/, tesla/, polestar/)
       shared.ts       RawCar / RawCarOption types + paintOptions() factory
@@ -79,7 +84,7 @@ Each car lives in its own file, `src/domain/catalogue/<brand>/<carId>.ts` (brand
 
 Options are declared **without** an `id`; the id-assignment loop in `cars.ts` stamps a stable `id = "<carId>#<index>"` onto each so state can track selections as `Set<string>`. `RawCar`/`RawCarOption` (in `catalogue/shared.ts`) model that pre-id input shape; the loop produces the exported `Car[]`. **Reordering options in a car's array invalidates their ids.** `catalogue.test.ts` pins every existing option id → name (`catalogue/__fixtures__/optionIds.ts`) and the car order, so a reorder or rename fails the test; appended options and new cars don't need a fixture change.
 
-**Validation (`catalogue/validate.ts`, run by `catalogue.test.ts`).** Every car in `cars` (disabled ones too) is checked for: unique car ids; required fields and enum values; ranges (`co2 ≥ 0`, `mass` 1000–4000 kg, `basePrice > 0`, `powerKw > 0`, `0 ≤ discount < basePrice`, option prices / `mtpl` / `kasko` / `kaskoOffers` ≥ 0, `baseRate` 0–10); `contains` names exist on the same car; groups registered in `sections.ts`; at most one `required` per group; unique option names per car; local `/images/…` paths exist in `public/`; no image URL shared between two cars; `source` / `imageSources` format; every car file is in the ordered list and named `<brand>/<carId>.ts`; option ids are `<carId>#<index>`; `ev ⇒ co2 === 0`; powertrain↔fuel pairing (ev↔electric, phev↔phev, ice↔petrol|diesel). Known data problems that need owner values sit in `KNOWN_ISSUES` in the test (shown as todos); a stale entry fails, so remove it in the PR that fixes the data. Never invent a value to clear one.
+**Validation (`catalogue/validate.ts`, run by `catalogue.test.ts`).** Every car in `cars` (disabled ones too) is checked for: unique car ids; required fields and enum values; ranges (`co2 ≥ 0`, `mass` 1000–4000 kg, `basePrice > 0`, `powerKw > 0`, `0 ≤ discount < basePrice`, option prices / `mtpl` / `kasko` / `kaskoOffers` ≥ 0, `baseRate` 0–10); `contains` names exist on the same car; groups registered in `sections.ts`; at most one `required` per group; unique option names per car; `images.*` are local paths, never `http(s)` URLs; local `/images/…` paths exist in `public/`; every `imageSources[preset]` has `images[preset] = /images/cars/<carId>/<preset>.<jpg|png|webp|avif>` (disabled cars may leave `images` unset), and a file under `/images/cars/` has an `imageSources` URL; no image URL shared between two cars; `source` / `imageSources` format; every car file is in the ordered list and named `<brand>/<carId>.ts`; option ids are `<carId>#<index>`; `ev ⇒ co2 === 0`; powertrain↔fuel pairing (ev↔electric, phev↔phev, ice↔petrol|diesel). Known data problems that need owner values sit in `KNOWN_ISSUES` in the test (shown as todos); a stale entry fails, so remove it in the PR that fixes the data. Never invent a value to clear one.
 
 **Where the figures come from.** `catalogue/_template.ts` documents every field. `mass` is **täismass** (maximum/gross laden mass), not tühimass or curb weight: both Estonian taxes use it (MSMS § 12, LS § 190²²; defined in LS § 2 p 89). `co2` is WLTP combined g/km; prices are € incl. VAT.
 
@@ -97,7 +102,7 @@ Each car (see `Car` in `types.ts`):
   kasko?, kaskoOffers?,                // kasko — MONTHLY € (single or offers[])
   cropWidth?, cropAnchor?,             // preview image cropping — see below
   images?: { required, recommended, full },
-  imageSources?: { required?, recommended?, full? }, // original configurator image URLs (https)
+  imageSources?: { required?, recommended?, full? }, // original configurator image URLs (https); images:fetch downloads these
   source?: { url, retrieved: "YYYY-MM-DD", note? }, // where the figures were read, and when
   options?: [ ... ],
 }
@@ -187,7 +192,7 @@ Two cards side-by-side — configured car vs current car — both per-month and 
 
 **Change the lease formula**: `monthlyPayment()` in `pricing.ts` (money-factor, `moneyFactor = interestRate / 2400`). Add a test in `pricing.test.ts`.
 
-**Add a car preview image**: static assets live in `public/` — drop the file in `public/images/` and reference it as `/images/foo.jpg` (absolute, Vite serves `public/` at the root). Most car images are external BMW CoSy URLs; only local files need `public/`.
+**Add a car preview image** (Car images): the app never hotlinks manufacturer CDNs, because configurator URLs expire. Paste the configurator image URL into `imageSources.<preset>`, run `npm run images:fetch`, set `images.<preset>` to the path it prints (`/images/cars/<carId>/<preset>.<ext>`; a `MISMATCH` line tells you the exact value), and commit the file. The extension comes from the downloaded bytes, not the URL (Mercedes `iris.webp` URLs return AVIF or PNG). The script skips presets that already have a file (any extension); `--force` re-downloads. It prints `OK` / `SKIP` / `FAIL <carId> <preset>: <reason>` / `MISMATCH` lines and exits 1 on any FAIL or MISMATCH, 2 on a usage or catalogue-load error. Disabled cars are not fetched; when re-enabling one, run the script and set its `images`. The script imports the TS catalogue through Node type stripping (`--experimental-strip-types`, a no-op from Node 22.18), so catalogue code must stay erasable TS (no enums, namespaces, parameter properties) and must not touch browser globals at module load. Vite serves `public/` at `/`.
 
 ## Conventions
 
@@ -201,5 +206,6 @@ Two cards side-by-side — configured car vs current car — both per-month and 
 ## Known quirks
 
 - X3 M50 has two rim options named identically ("Star-spoke style 1037 M") at different prices — likely a data typo, left alone; option ids differ so the app still works. Listed in `KNOWN_ISSUES` (unique-option-name) pending the owner's decision on #9.
-- `bmw_x5_40` points `images.recommended` / `images.full` at `/images/bmw_x5_30d-recommended.jpg` / `/images/bmw_x5_50e-full.jpg`, which aren't in `public/`; `polestar_4_coupe.images.full` is the Tesla Model Y render. Both tracked in #11 and listed in `KNOWN_ISSUES`.
-- Some car image URLs don't resolve; the preview falls back to a styled "Image coming soon" placeholder via the `<img onError>` handler in `OptionsPanel`.
+- `bmw_x5_40` points `images.recommended` / `images.full` at `/images/bmw_x5_30d-recommended.jpg` / `/images/bmw_x5_50e-full.jpg`, which aren't in `public/` (#11, listed in `KNOWN_ISSUES`). `polestar_4_coupe` has no `full` image (the old one was the Tesla Model Y render, #11); the preview falls back to `recommended`.
+- `public/images/tesla_model_y_req.jpeg` isn't referenced anywhere; the Model Y uses `public/images/cars/tesla_model_y/`.
+- A missing local image falls back to a styled "Image coming soon" placeholder via the `<img onError>` handler in `OptionsPanel`.
