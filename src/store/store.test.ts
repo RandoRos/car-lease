@@ -1,7 +1,55 @@
-import { describe, expect, it } from "vitest";
-import { initialState, reducer, type AppState } from "./store.tsx";
+import { describe, expect, it, vi } from "vitest";
+import { initialState, reducer, selectedOptions, type AppState } from "./store.tsx";
 import { defaultCurrentCar } from "../domain/currentCar.ts";
 import { activeCars } from "../domain/cars.ts";
+import { effectiveInterestRate } from "../domain/rates.ts";
+import type { Car } from "../domain/types.ts";
+import type { RawCarOption } from "../domain/catalogue/shared.ts";
+
+// Two synthetic variants of one model, appended after the real catalogue so
+// activeCars[0] (the default car) is unchanged. The real X3 pair can't be
+// used: x3_30e is disabled.
+const variants = vi.hoisted(() => {
+  const make = (id: string, baseRate: number, options: RawCarOption[]): Car => ({
+    id,
+    brand: "Test Brand",
+    name: "Test X " + id,
+    model: "Test X",
+    basePrice: 60000,
+    discount: 0,
+    powertrain: "ice",
+    fuel: "petrol",
+    co2: 150,
+    mass: 2200,
+    powerKw: 200,
+    baseRate,
+    options: options.map((o, i) => ({ ...o, id: `${id}#${i}` })),
+  });
+  const low = make("test_x_low", 1.5, [
+    { name: "Metallic", price: 1000, group: "paint" },
+    { name: "Rims 21", price: 2000, group: "rims" },
+    { name: "Tow bar", price: 800 },
+    { name: "Mats", price: 0 },
+  ]);
+  const high = make("test_x_high", 2.5, [
+    { name: "Rims 21", price: 1800, group: "rims" },
+    { name: "Metallic", price: 1000, group: "paint" },
+    { name: "Tow bar", price: 900 },
+    { name: "Mats", price: 120 },
+    { name: "Dealer kit", price: 150, required: true },
+  ]);
+  return { low, high };
+});
+
+vi.mock("../domain/cars.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../domain/cars.ts")>();
+  const extra = [variants.low, variants.high];
+  return {
+    ...real,
+    cars: [...real.cars, ...extra],
+    activeCars: [...real.activeCars, ...extra],
+  };
+});
 
 function edited(): AppState {
   let s = initialState();
@@ -84,5 +132,49 @@ describe("reset (Header button / R hotkey)", () => {
     expect(after.selectedCarId).toBe(fresh.selectedCarId);
     expect(after.downpaymentPercent).toBe(fresh.downpaymentPercent);
     expect(after.leaseTerm).toBe(fresh.leaseTerm);
+  });
+});
+
+describe("selectCar between sibling variants (#8)", () => {
+  const { low, high } = variants;
+  const optionNames = (s: AppState) => selectedOptions(s).map((o) => o.name);
+
+  function onLowWithChoices(): AppState {
+    let s = reducer(initialState(), { type: "selectCar", carId: low.id });
+    s = reducer(s, { type: "setGroupOption", group: "paint", optionName: "Metallic" });
+    s = reducer(s, { type: "setGroupOption", group: "rims", optionName: "Rims 21" });
+    return reducer(s, { type: "toggleOption", optionId: low.options![2].id, checked: true });
+  }
+
+  it("keeps same-named choices and adds the new variant's required options", () => {
+    const s = reducer(onLowWithChoices(), { type: "selectCar", carId: high.id });
+    expect(s.selectedCarId).toBe(high.id);
+    expect(optionNames(s)).toEqual(["Rims 21", "Metallic", "Tow bar", "Dealer kit"]);
+  });
+
+  it("doesn't carry an option that was €0 on the old variant", () => {
+    // Mats is locked (€0) on low and €120 on high.
+    const s = reducer(onLowWithChoices(), { type: "selectCar", carId: high.id });
+    expect(optionNames(s)).not.toContain("Mats");
+  });
+
+  it("snaps the interest rate to the new variant", () => {
+    let s = onLowWithChoices();
+    s = reducer(s, { type: "setParam", key: "interestRate", value: 9 });
+    s = reducer(s, { type: "selectCar", carId: high.id });
+    expect(s.interestRate).toBe(effectiveInterestRate(high));
+  });
+
+  it("resets to the required preset when switching to another model", () => {
+    const s = reducer(onLowWithChoices(), {
+      type: "selectCar",
+      carId: activeCars[0].id,
+    });
+    expect(s.selectedOptionIds).toEqual(initialState().selectedOptionIds);
+  });
+
+  it("resets to the required preset when re-selecting the same car", () => {
+    const s = reducer(onLowWithChoices(), { type: "selectCar", carId: low.id });
+    expect(optionNames(s)).toEqual(["Mats"]);
   });
 });
