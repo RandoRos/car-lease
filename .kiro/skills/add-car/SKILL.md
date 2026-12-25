@@ -4,6 +4,8 @@ description: Add a new car (or kasko quotes, options, image) to the car-lease ca
 ---
 
 # Add or edit a car
+No issue is needed when the owner asks for this in chat and gives the source data. Work on a `data/<carId>-<slug>` branch and open a PR. See "Exception: catalogue data updates" in `.kiro/steering/workflow.md` for what counts as data.
+
 
 Each car is one file, `src/domain/catalogue/<brand>/<carId>.ts`. The brand folder is the brand lowercased with spaces → `-` (`Mercedes-Benz` → `mercedes-benz`). `src/domain/cars.ts` imports the files into an ordered list. That order drives the picker and the default car (`activeCars[0]`).
 
