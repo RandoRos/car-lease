@@ -19,3 +19,84 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* ---- Showroom preview (OptionsPanel) ---------------------------------- */
+
+/* Soft top spotlight plus a faint floor band in the bottom third, in the
+   existing grey palette. */
+@utility studio-backdrop {
+  background:
+    linear-gradient(to bottom, transparent 64%, rgb(229 231 235 / 0.8) 64%, var(--color-gray-100) 100%),
+    radial-gradient(ellipse 80% 70% at 50% 0%, #fff 0%, var(--color-gray-50) 45%, var(--color-gray-100) 100%);
+}
+
+/* useTilt writes --rx/--ry on the stage's parent. scale() hides the gap a
+   tilted edge would open inside the parent's overflow-hidden box. */
+@utility tilt-stage {
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.03);
+  transition: transform 300ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    --rx: 0deg;
+    --ry: 0deg;
+    transition: none;
+  }
+}
+
+/* Blurred ellipse under the car, nudged opposite to the tilt (--sx). Only
+   visible behind transparent renders; opaque photos cover it. */
+@utility floor-shadow {
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.25), transparent);
+  filter: blur(6px);
+  transform: translateX(var(--sx, 0px));
+  transition: transform 300ms ease-out;
+}
+
+/* ---- View Transitions (car / preset / reset) -------------------------- */
+
+/* The page itself swaps instantly; only the named parts below animate. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(preview),
+::view-transition-group(monthly-summary),
+::view-transition-group(monthly-mobile) {
+  animation-duration: 250ms;
+}
+
+::view-transition-old(preview),
+::view-transition-old(monthly-summary),
+::view-transition-old(monthly-mobile) {
+  animation: 250ms ease-in both vt-out;
+}
+
+::view-transition-new(preview),
+::view-transition-new(monthly-summary),
+::view-transition-new(monthly-mobile) {
+  animation: 250ms ease-out both vt-in;
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Backstop: withViewTransition already skips the API under reduced motion,
+   but a transition started before the OS setting flipped must not animate. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

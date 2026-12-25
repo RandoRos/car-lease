@@ -3,6 +3,7 @@ import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
 import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+import { AnimatedNumber } from "./ui/AnimatedNumber.tsx";
 
 export function MobileBar() {
   const { state } = useStore();
@@ -26,8 +27,13 @@ export function MobileBar() {
         <div className="text-[11px] text-gray-400 uppercase tracking-wide">
           {car.name} · Monthly
         </div>
-        <div className="flex items-baseline gap-2">
-          <span className="text-xl font-extrabold">{formatEUR(monthly)}</span>
+        <div className="flex items-baseline gap-2 [view-transition-name:monthly-mobile]">
+          <AnimatedNumber
+            value={monthly}
+            format={formatEUR}
+            animateKey={[state.selectedCarId, state.selectedOptionIds]}
+            className="text-xl font-extrabold"
+          />
           <span className={"text-xs font-bold " + deltaCls}>
             {formatDelta(monthlyDelta)}
           </span>

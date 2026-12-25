@@ -21,6 +21,7 @@ import {
   serializeBaseline,
   type BaselineField,
 } from "../domain/baseline.ts";
+import { withViewTransition } from "./viewTransition.ts";
 
 export interface AppState {
   selectedCarId: string;
@@ -239,17 +240,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
-      if (t && t.matches?.("input, select, textarea")) return;
+      // Radios are exempt: the model picker's radios are focusable (sr-only)
+      // and clicking a card focuses one, which would otherwise silence the
+      // hotkeys after every mouse pick. Digits and R do nothing on a radio.
+      if (t && t.matches?.("input:not([type=radio]), select, textarea")) return;
       const presetMap: Record<string, string> = {
         "1": "required",
         "2": "recommended",
         "3": "full",
       };
       if (presetMap[e.key]) {
-        dispatch({ type: "applyPreset", presetId: presetMap[e.key] });
+        const presetId = presetMap[e.key];
+        withViewTransition(() => dispatch({ type: "applyPreset", presetId }));
         e.preventDefault();
       } else if (e.key === "r" || e.key === "R") {
-        dispatch({ type: "reset" });
+        withViewTransition(() => dispatch({ type: "reset" }));
         e.preventDefault();
       }
     }
@@ -274,6 +279,15 @@ export function useDispatch(): React.Dispatch<Action> {
   const ctx = useContext(DispatchContext);
   if (ctx === null) throw new Error("useDispatch must be used within StoreProvider");
   return ctx;
+}
+
+// Dispatch for the discrete "new configuration" actions (selectCar,
+// applyPreset, reset): runs them inside a View Transition so the preview and
+// monthly figure cross-fade. Event handlers only (see withViewTransition).
+// Sliders, option toggles and group dropdowns use plain dispatch.
+export function useTransitionDispatch(): (action: Action) => void {
+  const dispatch = useDispatch();
+  return (action) => withViewTransition(() => dispatch(action));
 }
 
 // Convenience for components that need both. Subscribes to state, so prefer
