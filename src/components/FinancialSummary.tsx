@@ -2,6 +2,7 @@ import { formatDelta, formatEUR } from "../domain/format.ts";
 import {
   discountedBase as discountedBaseOf,
   leaseBreakdown,
+  totalPrice as totalPriceOf,
 } from "../domain/pricing.ts";
 import { totalOptionsPrice } from "../domain/options.ts";
 import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
@@ -29,7 +30,6 @@ export function FinancialSummary() {
   const mtpl = ins.mtplAnnual; // annual €
   const kaskoMo = ins.kaskoMonthly; // monthly €
   const insurance = ins.annual; // combined annual €
-  const kaskoOffers = car.kaskoOffers;
   const currentMtpl = currentIns.mtplAnnual;
   const currentKaskoMo = currentIns.kaskoMonthly;
   const currentInsurance = currentIns.annual;
@@ -37,7 +37,9 @@ export function FinancialSummary() {
   const kaskoDelta = kaskoMo - currentKaskoMo; // monthly delta
   const insuranceDelta = insurance - currentInsurance;
 
-  const totalPrice = discountedBase + optionsPrice + regTax;
+  // optionsPrice / regTax above are display lines only; the financed total
+  // comes from pricing.ts so it can't drift from LeaseParams and Tco.
+  const totalPrice = totalPriceOf(car, opts, taxConfig);
   const { downpayment, residual, financed, monthly } = leaseBreakdown(
     totalPrice,
     state,
