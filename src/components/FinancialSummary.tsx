@@ -4,10 +4,12 @@ import {
   leaseBreakdown,
 } from "../domain/pricing.ts";
 import { totalOptionsPrice } from "../domain/options.ts";
+import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
 import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
 import { baseline, currentCar } from "../domain/currentCar.ts";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+import { Badge } from "./ui/Badge.tsx";
 
 const deltaClsLight = (d: number) =>
   d > 0 ? "text-red-400" : d < 0 ? "text-green-400" : "text-gray-500";
@@ -22,14 +24,17 @@ export function FinancialSummary() {
   const optionsPrice = totalOptionsPrice(opts);
   const regTax = computeTaxFor(car, taxConfig.registration);
   const annualTax = computeTaxFor(car, taxConfig.annual);
-  const mtpl = car.mtpl || 0;
-  const kasko = car.kasko || 0;
-  const insurance = mtpl + kasko;
-  const currentMtpl = currentCar.mtpl || 0;
-  const currentKasko = currentCar.kasko || 0;
-  const currentInsurance = currentMtpl + currentKasko;
+  const ins = insuranceFor(car);
+  const currentIns = insuranceForCurrent(currentCar);
+  const mtpl = ins.mtplAnnual; // annual €
+  const kaskoMo = ins.kaskoMonthly; // monthly €
+  const insurance = ins.annual; // combined annual €
+  const kaskoOffers = car.kaskoOffers;
+  const currentMtpl = currentIns.mtplAnnual;
+  const currentKaskoMo = currentIns.kaskoMonthly;
+  const currentInsurance = currentIns.annual;
   const mtplDelta = mtpl - currentMtpl;
-  const kaskoDelta = kasko - currentKasko;
+  const kaskoDelta = kaskoMo - currentKaskoMo; // monthly delta
   const insuranceDelta = insurance - currentInsurance;
 
   const totalPrice = discountedBase + optionsPrice + regTax;
@@ -54,9 +59,9 @@ export function FinancialSummary() {
         : "bg-white/10 text-blue-100";
 
   const estBadge = (
-    <span className="bg-amber-400/20 text-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wide">
+    <Badge tone="amberSoft" size="xs" uppercase className="tracking-wide">
       Est.
-    </span>
+    </Badge>
   );
 
   return (
@@ -74,7 +79,7 @@ export function FinancialSummary() {
           <span>-{formatEUR(car.discount)}</span>
         </div>
         <div className="flex justify-between items-center">
-          <span className="text-gray-400">Discounted Base</span>
+          <span className="text-gray-400">Final Price</span>
           <span className="font-medium">{formatEUR(discountedBase)}</span>
         </div>
         <div className="flex justify-between items-center">
@@ -88,7 +93,9 @@ export function FinancialSummary() {
             Registreerimistasu
             {estBadge}
           </span>
-          <span className="font-medium text-blue-400">+{formatEUR(regTax)}</span>
+          <span className="font-medium text-blue-400">
+            +{formatEUR(regTax)}
+          </span>
         </div>
 
         <div className="flex justify-between items-end pt-2">
@@ -132,12 +139,6 @@ export function FinancialSummary() {
               </span>
             </div>
           </div>
-          <div className="flex justify-between items-center text-xs text-gray-500">
-            <span>
-              Based on {car.co2} g/km CO₂ · {car.mass} kg
-            </span>
-            <span>vs {formatEUR(baseline.annualTax)} now</span>
-          </div>
         </div>
 
         <div className="mt-6 pt-6 border-t border-gray-700 space-y-4">
@@ -151,7 +152,9 @@ export function FinancialSummary() {
                 <span className="text-gray-500 text-xs">/yr</span>
               </span>
               <span
-                className={"text-xs font-semibold " + deltaClsLight(insuranceDelta)}
+                className={
+                  "text-xs font-semibold " + deltaClsLight(insuranceDelta)
+                }
               >
                 {formatDelta(insuranceDelta)}
               </span>
@@ -173,23 +176,18 @@ export function FinancialSummary() {
             <span className="text-gray-400">Kasko</span>
             <div className="flex items-baseline gap-2">
               <span className="text-gray-300">
-                {formatEUR(kasko)}
-                <span className="text-gray-500">/yr</span>
+                {formatEUR(kaskoMo)}
+                <span className="text-gray-500">/mo</span>
               </span>
               <span className={"font-semibold " + deltaClsMuted(kaskoDelta)}>
                 {formatDelta(kaskoDelta)}
+                <span className="text-gray-500">/mo</span>
               </span>
             </div>
           </div>
-          <div className="flex justify-between items-center text-xs text-gray-500">
-            <span>
-              vs {formatEUR(currentInsurance)}/yr now ({formatEUR(currentMtpl)}{" "}
-              MTPL · {formatEUR(currentKasko)} kasko)
-            </span>
-          </div>
         </div>
 
-        <div className="mt-8 bg-gradient-to-br from-blue-600 to-blue-800 p-5 rounded-xl shadow-inner border border-blue-500/30">
+        <div className="mt-8 bg-linear-to-br from-blue-600 to-blue-800 p-5 rounded-xl shadow-inner border border-blue-500/30">
           <div className="text-blue-100 text-sm font-medium mb-1 uppercase tracking-wider">
             Est. Monthly Payment
           </div>
@@ -198,7 +196,9 @@ export function FinancialSummary() {
               {formatEUR(monthly)}
             </div>
             <span
-              className={"text-sm font-bold px-2 py-0.5 rounded-full " + monthlyDeltaCls}
+              className={
+                "text-sm font-bold px-2 py-0.5 rounded-full " + monthlyDeltaCls
+              }
             >
               {formatDelta(monthlyDelta)}/mo
             </span>

@@ -1,7 +1,8 @@
-import { useStore } from "../store/store.tsx";
+import { useDispatch } from "../store/store.tsx";
+import { Button } from "./ui/Button.tsx";
 
 export function Header() {
-  const { dispatch } = useStore();
+  const dispatch = useDispatch();
   return (
     <header className="mb-6 md:mb-8 flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
@@ -32,11 +33,11 @@ export function Header() {
           reset
         </p>
       </div>
-      <button
-        type="button"
+      <Button
+        variant="outline"
         onClick={() => dispatch({ type: "reset" })}
         title="Reset everything to defaults (shortcut: R)"
-        className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-full hover:border-blue-400 hover:text-blue-600 transition-all duration-200"
+        className="shrink-0"
       >
         <svg
           className="w-4 h-4"
@@ -53,7 +54,7 @@ export function Header() {
           />
         </svg>
         Reset
-      </button>
+      </Button>
     </header>
   );
 }

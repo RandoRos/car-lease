@@ -1,0 +1,13 @@
+{
+  "name": "Verify domain changes",
+  "version": "1.0.0",
+  "description": "Run typecheck and unit tests when domain or store code is saved",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["src/domain/**/*.ts", "src/store/**/*.tsx"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Run `npm run typecheck && npm test`. If anything fails, fix the cause in the code. Do not edit pinned expected values in tests to make them pass. Report briefly."
+  }
+}

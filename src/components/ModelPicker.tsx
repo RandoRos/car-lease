@@ -1,7 +1,7 @@
 import type { Car } from "../domain/types.ts";
-import { cars } from "../domain/cars.ts";
+import { activeCars } from "../domain/cars.ts";
 import { formatEUR } from "../domain/format.ts";
-import { selectedCar, useStore } from "../store/store.tsx";
+import { selectedCar, useAppState, useDispatch } from "../store/store.tsx";
 import { FuelBadge } from "./FuelBadge.tsx";
 
 interface BrandGroup {
@@ -24,7 +24,7 @@ function carsByBrand(list: Car[]): BrandGroup[] {
 }
 
 function Card({ car, isSelected }: { car: Car; isSelected: boolean }) {
-  const { dispatch } = useStore();
+  const dispatch = useDispatch();
   const cardCls = isSelected
     ? "border-blue-600 bg-blue-50/50 shadow-md"
     : "border-gray-100 hover:border-blue-300 hover:bg-gray-50";
@@ -69,9 +69,9 @@ function Card({ car, isSelected }: { car: Car; isSelected: boolean }) {
 }
 
 export function ModelPicker() {
-  const { state } = useStore();
+  const state = useAppState();
   const selected = selectedCar(state);
-  const groups = carsByBrand(cars);
+  const groups = carsByBrand(activeCars);
   return (
     <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm border border-gray-200">
       <div className="flex items-center mb-4">

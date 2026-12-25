@@ -102,8 +102,8 @@ describe("financialsFor — no double-count of registration tax", () => {
       discount: 0,
       co2: 100,
       mass: 2100,
-      mtpl: 300,
-      kasko: 500,
+      mtpl: 300, // annual €
+      kasko: 50, // monthly €
       options: [],
     });
     const f = financialsFor(car, preset, params, taxConfig);
@@ -111,7 +111,10 @@ describe("financialsFor — no double-count of registration tax", () => {
     // regTax = 850, folded into totalPrice = 50850.
     expect(f.regTax).toBe(850);
     expect(f.totalPrice).toBe(50850);
-    expect(f.insurance).toBe(800);
+    // kasko is monthly (50); insurance annual = mtpl 300 + 50*12 = 900.
+    expect(f.kasko).toBe(50);
+    expect(f.kaskoAnnual).toBe(600);
+    expect(f.insurance).toBe(900);
 
     // totalOverTerm = downpayment + monthly*term + (annualTax + insurance)*years.
     // It must NOT contain a second regTax term.

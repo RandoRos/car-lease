@@ -9,6 +9,7 @@ import {
   useStore,
 } from "../store/store.tsx";
 import type { AppState } from "../store/store.tsx";
+import { Field } from "./ui/Field.tsx";
 
 // In React the sliders are controlled inputs whose DOM nodes persist across
 // renders, so the vanilla "render once + patch [data-live] spans" hack (which
@@ -45,15 +46,11 @@ export function LeaseParams() {
         </h2>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-        <div>
-          <div className="flex justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-700">
-              Downpayment
-            </label>
-            <span className="font-bold text-blue-600">
-              {state.downpaymentPercent}%
-            </span>
-          </div>
+        <Field
+          label="Downpayment"
+          value={`${state.downpaymentPercent}%`}
+          hint={`Amount: ${formatEUR(downpayment)}`}
+        >
           <input
             type="range"
             value={state.downpaymentPercent}
@@ -63,20 +60,26 @@ export function LeaseParams() {
             onChange={(e) => setParam("downpaymentPercent", Number(e.target.value))}
             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
           />
-          <div className="text-xs text-gray-400 mt-1">
-            Amount: {formatEUR(downpayment)}
-          </div>
-        </div>
+        </Field>
 
-        <div>
-          <div className="flex justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-700">
-              Interest Rate
-            </label>
-            <span className="font-bold text-blue-600">
-              {state.interestRate.toFixed(2)}%
+        <Field
+          label="Interest Rate"
+          value={`${state.interestRate.toFixed(2)}%`}
+          hint={
+            <span className="flex items-center justify-between gap-2">
+              <span>{breakdown}</span>
+              {showReset && (
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: "resetInterestRate" })}
+                  className="text-blue-600 hover:underline font-medium"
+                >
+                  Reset to live
+                </button>
+              )}
             </span>
-          </div>
+          }
+        >
           <input
             type="range"
             value={state.interestRate}
@@ -86,29 +89,13 @@ export function LeaseParams() {
             onChange={(e) => setParam("interestRate", Number(e.target.value))}
             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
           />
-          <div className="text-xs text-gray-400 mt-1 flex items-center justify-between gap-2">
-            <span>{breakdown}</span>
-            {showReset && (
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "resetInterestRate" })}
-                className="text-blue-600 hover:underline font-medium"
-              >
-                Reset to live
-              </button>
-            )}
-          </div>
-        </div>
+        </Field>
 
-        <div>
-          <div className="flex justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-700">
-              Residual Value
-            </label>
-            <span className="font-bold text-blue-600">
-              {state.residualPercent}%
-            </span>
-          </div>
+        <Field
+          label="Residual Value"
+          value={`${state.residualPercent}%`}
+          hint={`Amount: ${formatEUR(residual)}`}
+        >
           <input
             type="range"
             value={state.residualPercent}
@@ -118,10 +105,7 @@ export function LeaseParams() {
             onChange={(e) => setParam("residualPercent", Number(e.target.value))}
             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
           />
-          <div className="text-xs text-gray-400 mt-1">
-            Amount: {formatEUR(residual)}
-          </div>
-        </div>
+        </Field>
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
