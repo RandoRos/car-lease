@@ -2,6 +2,7 @@ import type { Car, CarOption } from "./types.ts";
 import type { RawCar } from "./catalogue/shared.ts";
 import bmw_x5_40 from "./catalogue/bmw/bmw_x5_40.ts";
 import bmw_530e from "./catalogue/bmw/bmw_530e.ts";
+import i3_40 from "./catalogue/bmw/i3_40.ts";
 import ix3_40 from "./catalogue/bmw/ix3_40.ts";
 import x3_30e from "./catalogue/bmw/x3_30e.ts";
 import x3_m50 from "./catalogue/bmw/x3_m50.ts";
@@ -19,6 +20,7 @@ const carsData: RawCar[] = [
   x3_m50,
   x3_30e,
   ix3_40,
+  i3_40,
   bmw_530e,
   mb_glc_300_eq,
   bmw_x5_40,
