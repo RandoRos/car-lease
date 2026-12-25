@@ -2,6 +2,12 @@
 // environment (public/ file list, car files on disk, today's date) comes in
 // through `ctx`, so each rule can be unit-tested with synthetic cars.
 import type { OptionSection } from "../sections.ts";
+import {
+  CAR_IMAGE_DIR,
+  IMAGE_EXTS,
+  IMAGE_PRESETS,
+  isLocalImagePathFor,
+} from "../imageFiles.ts";
 import type { Car, Fuel, ImagePreset, Powertrain } from "../types.ts";
 
 export type Rule =
@@ -13,6 +19,8 @@ export type Rule =
   | "group-single-required"
   | "unique-option-name"
   | "local-image-exists"
+  | "image-local-only"
+  | "image-source-path"
   | "image-unique-across-cars"
   | "source-format"
   | "catalogue-files"
@@ -47,7 +55,7 @@ export interface CatalogueContext {
 
 const POWERTRAINS: readonly Powertrain[] = ["ice", "phev", "ev"];
 const FUELS: readonly Fuel[] = ["petrol", "diesel", "phev", "electric"];
-const PRESETS: readonly ImagePreset[] = ["required", "recommended", "full"];
+const PRESETS = IMAGE_PRESETS;
 
 // fuel drives the badge and powertrain drives the tax mass threshold; a
 // mismatch means one of them was copied from a neighbour and not updated.
@@ -339,10 +347,55 @@ export function validateCatalogue(
       const src = car.images?.[preset];
       if (src === undefined || src === "") continue;
       const path = `images.${preset}`;
-      if (src.startsWith("/") && !ctx.publicFiles.has(src)) {
+      // The app must never hotlink: CDN configurator URLs expire (#10).
+      if (!src.startsWith("/") || src.startsWith("//")) {
+        add(
+          "image-local-only",
+          id,
+          path,
+          `images.${preset} must be a local /images/… path; put the URL in imageSources.${preset} and run npm run images:fetch`,
+        );
+      } else if (!ctx.publicFiles.has(src)) {
         add("local-image-exists", id, path, `${src} does not exist in public/`);
       }
       if (!carUrls.has(src)) carUrls.set(src, path);
+    }
+
+    // image-source-path: a downloaded image and its source URL travel
+    // together, so the file can always be re-fetched and the script knows
+    // where the app expects it.
+    for (const preset of PRESETS) {
+      const src = car.imageSources?.[preset];
+      const img = car.images?.[preset];
+      const path = `images.${preset}`;
+      const expected = `${CAR_IMAGE_DIR}/${id}/${preset}.<${IMAGE_EXTS.join("|")}>`;
+      if (src === undefined || src === "") {
+        if (img?.startsWith(CAR_IMAGE_DIR + "/")) {
+          add(
+            "image-source-path",
+            id,
+            path,
+            `${img} is a downloaded image but imageSources.${preset} is missing`,
+          );
+        }
+      } else if (img === undefined || img === "") {
+        // Disabled cars aren't downloaded; set images when re-enabling.
+        if (!car.disabled) {
+          add(
+            "image-source-path",
+            id,
+            path,
+            `imageSources.${preset} is set but images.${preset} is not; run npm run images:fetch and set it to ${expected}`,
+          );
+        }
+      } else if (!isLocalImagePathFor(img, id, preset)) {
+        add(
+          "image-source-path",
+          id,
+          path,
+          `images.${preset} "${img}" should be ${expected} to match imageSources.${preset}`,
+        );
+      }
     }
 
     // source-format

@@ -17,6 +17,11 @@ const car: RawCar = {
   cropWidth: 120,
   cropAnchor: "left",
   images: {
+    required: "/images/cars/mb_glc_300_eq/required.avif",
+    recommended: "/images/cars/mb_glc_300_eq/recommended.avif",
+    full: "/images/cars/mb_glc_300_eq/full.avif",
+  },
+  imageSources: {
     required:
       "https://media.oneweb.mercedes-benz.com/images/dynamic/europe/DE/540632/807/iris.webp?q=COSY-EU-100-1713d0VXqaWFng9jfZobxEnlqHI5QqqrQCPPnU2G2BTxm7skt0uBI5TB2rT28Apn6zL5uoS70C3MteBzNTc0Q7j6XK%25KVSJ1svqtQfhLRck8%25axXmAeH1Jh6Y8wO%25SMiZbyWJ4FIYd%25g9QrHrPDkwDdeWmZOmsdhFiSUf%259GtGEyDaO0lYWvKB2rV26ApnqDQ5uoRWvC3MxzJzNT1Rn7j6weqKVSzeTvqt72zLRcKpmaxXvFaH1JE0%258wOlp8iZb2uY4FIpB0g9QRCSPDkxjoeWm1GosdhwaCUf%25ZITGEyFQh0lY9kHB2rDevApnWsA5uodUJC3MfzgzNTERO7j6lxiKVS21RvqtpP6LRc687axXSAXH1JtBv8wODCUiZbWzi4FId7Cg9Qfz7Psg8oTn1BKVSWGIvqtd0vLRcfM7axX2hKVU09%25vq7vjyLRKnRYaxvoJrH1LPfn8wuOcoiZ4iEM4Fg4rTg9Pzn6PDecNSeWsXhtsLV79MOuljcVORA9XFdhcfWF0FT3THuPsa28uKxvEOo7em&IMGT=W27&POV=BE320&BKGND=9&uni=m&cp=o1Yw6tbhjdvotoOJyaA8nQ&imwidth=1920",
     recommended:

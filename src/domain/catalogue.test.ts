@@ -96,13 +96,6 @@ const KNOWN_ISSUES: KnownIssue[] = [
     why: "/images/bmw_x5_50e-full.jpg is not in public/",
   },
   {
-    rule: "image-unique-across-cars",
-    carId: "polestar_4_coupe",
-    path: "images.full",
-    ref: "#11",
-    why: "Polestar 4 full image is tesla_model_y's Model Y render",
-  },
-  {
     rule: "unique-option-name",
     carId: "x3_m50",
     path: "options[8].name",
@@ -164,9 +157,10 @@ function makeCar(id: string, patch: Partial<Car> = {}): Car {
     mtpl: 100,
     kasko: 50,
     images: {
-      required: `https://img.example/${id}/req.jpg`,
+      required: `/images/cars/${id}/required.webp`,
       full: `/images/${id}.jpg`,
     },
+    imageSources: { required: `https://img.example/${id}/req.jpg` },
     options: [
       { id: `${id}#0`, name: "Paint A", price: 1000, group: "paint" },
       { id: `${id}#1`, name: "Paint B", price: 2000, group: "paint" },
@@ -180,7 +174,13 @@ function makeCar(id: string, patch: Partial<Car> = {}): Car {
 const testCtx = (patch: Partial<CatalogueContext> = {}): CatalogueContext => ({
   groupLabels,
   sections: optionSections,
-  publicFiles: new Set(["/images/a.jpg", "/images/b.jpg"]),
+  publicFiles: new Set([
+    "/images/a.jpg",
+    "/images/b.jpg",
+    "/images/cars/a/required.webp",
+    "/images/cars/a/full.jpg",
+    "/images/cars/b/required.webp",
+  ]),
   today: "2026-06-15",
   ...patch,
 });
@@ -292,27 +292,86 @@ describe("validateCatalogue rules", () => {
   it("image-unique-across-cars: second car reuses the first car's image", () => {
     const a = makeCar("a");
     const b = makeCar("b", {
-      images: {
-        required: "https://img.example/b/req.jpg",
-        full: a.images!.required,
-      },
+      images: { ...makeCar("b").images, full: a.images!.full },
     });
     expectProblem([a, b], "image-unique-across-cars", "b", "images.full");
   });
 
   it("image-unique-across-cars: reuse via imageSources", () => {
     const a = makeCar("a");
-    const b = makeCar("b", { imageSources: { full: a.images!.required } });
-    expectProblem([a, b], "image-unique-across-cars", "b", "imageSources.full");
+    const b = makeCar("b", {
+      imageSources: { required: a.imageSources!.required },
+    });
+    expectProblem(
+      [a, b],
+      "image-unique-across-cars",
+      "b",
+      "imageSources.required",
+    );
   });
 
   it("image-unique-across-cars: one car reusing its own image across presets is fine", () => {
     const url = "https://img.example/a/same.jpg";
     const car = makeCar("a", {
-      images: { required: url, recommended: url, full: url },
-      imageSources: { full: url },
+      images: {
+        required: "/images/cars/a/required.webp",
+        full: "/images/cars/a/full.jpg",
+      },
+      imageSources: { required: url, full: url },
     });
     expect(validateCatalogue([car], testCtx())).toEqual([]);
+  });
+
+  it("image-local-only: images.* is a remote URL", () => {
+    for (const url of [
+      "https://cdn.example/a.jpg",
+      "http://cdn.example/a.jpg",
+      "//cdn.example/a.jpg",
+    ]) {
+      const car = makeCar("a", { images: { full: url } });
+      expectProblem([car], "image-local-only", "a", "images.full");
+    }
+  });
+
+  it("image-source-path: imageSources without a local images path", () => {
+    const car = makeCar("a", {
+      imageSources: {
+        required: "https://img.example/a/req.jpg",
+        full: "https://img.example/a/full.jpg",
+      },
+      images: { required: "/images/cars/a/required.webp" },
+    });
+    expectProblem([car], "image-source-path", "a", "images.full");
+  });
+
+  it("image-source-path: images path outside the /images/cars/<carId>/<preset> convention", () => {
+    for (const full of [
+      "/images/a.jpg", // not under /images/cars/
+      "/images/cars/b/full.jpg", // another car's folder
+      "/images/cars/a/required.webp", // another preset
+      "/images/cars/a/full.gif", // unsupported extension
+    ]) {
+      const car = makeCar("a", {
+        images: { required: "/images/cars/a/required.webp", full },
+        imageSources: {
+          required: "https://img.example/a/req.jpg",
+          full: "https://img.example/a/full.jpg",
+        },
+      });
+      expectProblem([car], "image-source-path", "a", "images.full");
+    }
+  });
+
+  it("image-source-path: downloaded image without an imageSources URL", () => {
+    const car = makeCar("a", { imageSources: undefined });
+    expectProblem([car], "image-source-path", "a", "images.required");
+  });
+
+  it("image-source-path: a disabled car may keep only imageSources", () => {
+    const car = makeCar("a", { disabled: true, images: undefined });
+    expect(validateCatalogue([car], testCtx())).toEqual([]);
+    const active = makeCar("a", { images: undefined });
+    expectProblem([active], "image-source-path", "a", "images.required");
   });
 
   it("source-format: http URL, impossible date, future date, bad imageSources", () => {

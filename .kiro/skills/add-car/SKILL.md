@@ -13,7 +13,12 @@ Each car is one file, `src/domain/catalogue/<brand>/<carId>.ts`. The brand folde
 2. Copy `_template.ts` to `catalogue/<brand>/<carId>.ts`. Rename `carTemplate` to `car`, type it `const car: RawCar = {…}`, add `export default car;`, and delete the fields that don't apply.
 3. Add the import to the ordered list in `src/domain/cars.ts`, at the position the owner wants. If you can't tell, ask. Inserting a car in the middle doesn't change any option id.
 4. Fill `source: { url, retrieved: "YYYY-MM-DD", note? }` from the official configurator or price list the figures came from. `retrieved` is the day you read them.
-5. Fill `imageSources` with the configurator image URL for each preset (`required`, `recommended`, `full`). Never reuse another car's image URL.
+5. Images. The app never hotlinks a manufacturer CDN.
+   1. Paste the configurator image URL for each preset (`required`, `recommended`, `full`) into `imageSources`. Never reuse another car's image URL. Leave a preset out rather than borrowing an image.
+   2. Run `npm run images:fetch`. It downloads each new URL into `public/images/cars/<carId>/<preset>.<ext>`; the extension comes from the bytes.
+   3. Set `images.<preset>` to the path from the `OK` line. A `MISMATCH` line prints the exact value to set. Rerun until the summary says `failed 0, mismatched 0`.
+   4. A `FAIL <carId> <preset>: <reason>` line (HTTP 404, `not an image (text/html)`, timeout) means the URL is dead or isn't an image. Ask the owner for a working URL; don't substitute another image.
+   5. Commit the downloaded files with the car.
 6. Show the owner a table of every value and where it came from (page / section of the configurator or spec sheet):
    - `basePrice`: € incl. VAT (km-ga), the variant without options
    - `discount`: € off, from the dealer offer or campaign
@@ -29,7 +34,7 @@ Each car is one file, `src/domain/catalogue/<brand>/<carId>.ts`. The brand folde
 - **Append options; never reorder or rename existing ones.** Option ids are `"<carId>#<index>"`, and `catalogue.test.ts` pins every existing id → name.
 - Units: `mtpl` is ANNUAL €. `kasko` is MONTHLY €. Several quotes go in `kaskoOffers: number[]` (monthly each; the app averages them). `baseRate` is the dealer spread in percent.
 - Options: mutually-exclusive choices share a `group`. Register a new group in `src/domain/sections.ts` (`groupLabels`, `groupDefaultLabels`, and a section's `groups`). A group can have at most one `required` option. A tier that bundles others uses `contains: [exact option names of this car]`. Option names must be unique within a car. Use `paintOptions({...})` from `catalogue/shared.ts` for the standard BMW-style paint group.
-- Images: local files go in `public/images/` and are referenced as `/images/x.jpg`. The test checks that the file exists.
+- Images: `images.*` are always local `/images/cars/<carId>/<preset>.<ext>` paths paired with an `imageSources` URL (the test enforces both and checks the file exists). To change one image, replace its `imageSources` URL, delete the old file, run `npm run images:fetch`, then check that `images` still matches. (`--force` re-downloads every image.) Disabled cars aren't fetched; when re-enabling one, run the script and set its `images`.
 - When the data changes, update `source.retrieved` (and `source.url` if it moved).
 
 ## Verify
