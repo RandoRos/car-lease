@@ -95,3 +95,54 @@ describe("computeTaxFor — verified reference cars", () => {
     expect(computeTaxFor(x3_30e, taxConfig.annual)).toBe(254);
   });
 });
+
+describe("per-powertrain mass caps (LS § 190²², MSMS § 12)", () => {
+  // CO2 0 isolates base + mass, so the expected totals show the cap directly.
+  const heavyEv = makeCar({ powertrain: "ev", fuel: "electric", mass: 4000 });
+  const heavyIce = makeCar({ powertrain: "ice", fuel: "petrol", mass: 4000 });
+  const heavyPhev = makeCar({ powertrain: "phev", fuel: "phev", mass: 4500 });
+
+  it("caps a heavy EV at €2200 registration / €440 annual", () => {
+    // reg: (4000-2400)*2 = 3200 → 2200; annual: 1600*0.4 = 640 → 440.
+    expect(massAmount(4000, taxConfig.registration.mass, "ev")).toBe(2200);
+    expect(massAmount(4000, taxConfig.annual.mass, "ev")).toBe(440);
+    expect(computeTaxFor(heavyEv, taxConfig.registration)).toBe(150 + 2200);
+    expect(computeTaxFor(heavyEv, taxConfig.annual)).toBe(50 + 440);
+  });
+
+  it("caps a heavy ICE at €2000 registration / €400 annual", () => {
+    // reg: (4000-2000)*2 = 4000 → 2000; annual: 2000*0.4 = 800 → 400.
+    expect(massAmount(4000, taxConfig.registration.mass, "ice")).toBe(2000);
+    expect(massAmount(4000, taxConfig.annual.mass, "ice")).toBe(400);
+    expect(computeTaxFor(heavyIce, taxConfig.registration)).toBe(150 + 2000);
+    expect(computeTaxFor(heavyIce, taxConfig.annual)).toBe(50 + 400);
+  });
+
+  it("keeps OVC-HEV (phev) on the ICE caps", () => {
+    // reg: (4500-2200)*2 = 4600 → 2000; annual: 2300*0.4 = 920 → 400.
+    expect(computeTaxFor(heavyPhev, taxConfig.registration)).toBe(150 + 2000);
+    expect(computeTaxFor(heavyPhev, taxConfig.annual)).toBe(50 + 400);
+  });
+
+  it("lets an EV mass charge pass the old €2000 cap up to €2200", () => {
+    const cfg = taxConfig.registration.mass;
+    // 3500 kg: 1100 kg over * 2 = 2200, exactly the EV cap.
+    expect(massAmount(3500, cfg, "ev")).toBe(2200);
+    // 3450 kg: 1050 kg over * 2 = 2100, above the ICE cap, below the EV cap.
+    expect(massAmount(3450, cfg, "ev")).toBe(2100);
+  });
+
+  it("leaves uncapped EVs unchanged (GLC 300 EQ-like, 3030 kg)", () => {
+    expect(massAmount(3030, taxConfig.registration.mass, "ev")).toBe(1260);
+    expect(massAmount(3030, taxConfig.annual.mass, "ev")).toBeCloseTo(252);
+  });
+
+  it("still accepts a single numeric cap for every powertrain", () => {
+    const numeric = { ...taxConfig.registration.mass, cap: 1000 };
+    expect(massAmount(4000, numeric, "ice")).toBe(1000);
+    expect(massAmount(4000, numeric, "phev")).toBe(1000);
+    expect(massAmount(4000, numeric, "ev")).toBe(1000);
+    // Below the cap the numeric form behaves as before.
+    expect(massAmount(2100, numeric, "ice")).toBe(200);
+  });
+});

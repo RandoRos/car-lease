@@ -69,7 +69,8 @@ export interface Co2Bracket {
 
 export interface MassConfig {
   rate: number;
-  cap: number;
+  /** Max mass charge in €: one cap for all powertrains, or one per powertrain. */
+  cap: number | Record<Powertrain, number>;
   threshold: Record<Powertrain, number>;
 }
 
