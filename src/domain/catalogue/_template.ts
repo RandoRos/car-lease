@@ -44,6 +44,14 @@ export const carTemplate = {
   brand: "TODO",
   // Full display name incl. variant, e.g. "BMW X3 M50".
   name: "TODO",
+  // Model this car is a variant of, when the catalogue has other engines or
+  // trims of it, e.g. "BMW X3" for name "BMW X3 M50". Variants with the same
+  // brand + model share one picker card; the dropdown label is the name
+  // minus this prefix ("M50"), so start `name` with it. Spell it exactly the
+  // same in every variant. Fully electric cars are never grouped with ICE or
+  // PHEV variants (the iX3 is not an X3): catalogue.test.ts fails on a mix.
+  // Omit for a standalone car.
+  model: "TODO",
   // Hide from picker/comparison but keep the data.
   disabled: false,
   // € incl. VAT (km-ga): configurator base price of the variant, no options.

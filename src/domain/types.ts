@@ -51,6 +51,12 @@ export interface Car {
   id: string;
   brand: string;
   name: string;
+  /** Model this car is a variant of, e.g. "BMW X3" for "BMW X3 M50". Cars
+   * with the same brand + model share one picker card with a variant
+   * dropdown (domain/models.ts). Must match exactly across variants; never
+   * mix "ev" with non-ev powertrains under one model. Omit for a standalone
+   * car. */
+  model?: string;
   /** Hide this car from the model picker and comparison without deleting it.
    * Filtered out by `activeCars` in domain/cars.ts. */
   disabled?: boolean;

@@ -139,6 +139,9 @@ export function ComparisonTable() {
                         ) : null}
                       </div>
                       <div className="text-xs text-gray-400 mt-0.5">
+                        {/* Rows stay one per variant; the model prefix ties
+                            sibling variants together (#8). */}
+                        {row.car.model ? row.car.model + " · " : ""}
                         {row.car.co2} g/km · {row.car.mass} kg
                       </div>
                     </button>

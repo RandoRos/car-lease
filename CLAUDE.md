@@ -45,6 +45,7 @@ src/
     ratesFetch.ts     ECB live fetch (cached in localStorage)
     currentCar.ts     "What I pay today" baseline for TCO + deltas
     cars.ts           Ordered car list (imports) + option-id stamping → cars / activeCars
+    models.ts         Variant grouping (brand + model) + option carry-over between variants
     imageFiles.ts     Pure helpers for images:fetch + image rules (paths, magic bytes, plan)
     catalogue/        The car data, one file per car
       <brand>/<carId>.ts  One RawCar each (bmw/, mercedes-benz/, tesla/, polestar/)
@@ -69,7 +70,7 @@ src/
 - **`src/domain/` is pure and React-free** — plain TS functions + typed data. It's the app's value and the unit-tested part (`tax.test.ts`, `pricing.test.ts`, `catalogue.test.ts`, …). Prefer adding logic here, not in components.
 - **`src/components/` is the view** — each region is a component that reads state via `useStore()` and renders JSX. JSX escapes text by default, so there's no manual `esc()` anymore.
 - **`src/components/ui/` holds local presentational primitives** — `Button` (pill/outline), `Badge` (tone-based pill labels), `Field` (slider label+control+hint), `Select`, `Panel` / `CollapsiblePanel` (section card + heading), `LiftCard`, and the `cn()` joiner. Plain local components, **no Radix / shadcn / runtime deps**. Reuse these for any new button, pill label, or labelled control instead of hand-rolling Tailwind class strings; add a tone/variant here rather than a one-off className. (shadcn was considered and deliberately skipped — the app has ~5 reusable primitives and doesn't warrant the Radix footprint.)
-- **`src/store/store.tsx` is the single store** — a `useReducer` behind **two** contexts: `StateContext` (changes every update) and `DispatchContext` (stable, never changes). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components (buttons — they never re-render on state changes), and `useStore()` = both, for components that need each. The reducer owns every state transition; components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …). Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options. Prefer `useDispatch()` alone in pure-button components (Header, ModelPicker's Card) so they don't subscribe to state.
+- **`src/store/store.tsx` is the single store** — a `useReducer` behind **two** contexts: `StateContext` (changes every update) and `DispatchContext` (stable, never changes). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components (buttons — they never re-render on state changes), and `useStore()` = both, for components that need each. The reducer owns every state transition; components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …). Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options. Prefer `useDispatch()` alone in pure-button components (Header, ModelPicker's cards) so they don't subscribe to state.
 
 ### State shape (`AppState`)
 
@@ -87,7 +88,7 @@ Each car lives in its own file, `src/domain/catalogue/<brand>/<carId>.ts` (brand
 
 Options are declared **without** an `id`; the id-assignment loop in `cars.ts` stamps a stable `id = "<carId>#<index>"` onto each so state can track selections as `Set<string>`. `RawCar`/`RawCarOption` (in `catalogue/shared.ts`) model that pre-id input shape; the loop produces the exported `Car[]`. **Reordering options in a car's array invalidates their ids.** `catalogue.test.ts` pins every existing option id → name (`catalogue/__fixtures__/optionIds.ts`) and the car order, so a reorder or rename fails the test; appended options and new cars don't need a fixture change.
 
-**Validation (`catalogue/validate.ts`, run by `catalogue.test.ts`).** Every car in `cars` (disabled ones too) is checked for: unique car ids; required fields and enum values; ranges (`co2 ≥ 0`, `mass` 1000–4000 kg, `basePrice > 0`, `powerKw > 0`, `0 ≤ discount < basePrice`, option prices / `mtpl` / `kasko` / `kaskoOffers` ≥ 0, `baseRate` 0–10); `contains` names exist on the same car; groups registered in `sections.ts`; at most one `required` per group; unique option names per car; `images.*` are local paths, never `http(s)` URLs; local `/images/…` paths exist in `public/`; every `imageSources[preset]` has `images[preset] = /images/cars/<carId>/<preset>.<jpg|png|webp|avif>` (disabled cars may leave `images` unset), and a file under `/images/cars/` has an `imageSources` URL; no image URL shared between two cars; `source` / `imageSources` format; every car file is in the ordered list and named `<brand>/<carId>.ts`; option ids are `<carId>#<index>`; `ev ⇒ co2 === 0`; powertrain↔fuel pairing (ev↔electric, phev↔phev, ice↔petrol|diesel). Known data problems that need owner values sit in `KNOWN_ISSUES` in the test (shown as todos); a stale entry fails, so remove it in the PR that fixes the data. Never invent a value to clear one.
+**Validation (`catalogue/validate.ts`, run by `catalogue.test.ts`).** Every car in `cars` (disabled ones too) is checked for: unique car ids; required fields and enum values; ranges (`co2 ≥ 0`, `mass` 1000–4000 kg, `basePrice > 0`, `powerKw > 0`, `0 ≤ discount < basePrice`, option prices / `mtpl` / `kasko` / `kaskoOffers` ≥ 0, `baseRate` 0–10); `contains` names exist on the same car; groups registered in `sections.ts`; at most one `required` per group; unique option names per car; `images.*` are local paths, never `http(s)` URLs; local `/images/…` paths exist in `public/`; every `imageSources[preset]` has `images[preset] = /images/cars/<carId>/<preset>.<jpg|png|webp|avif>` (disabled cars may leave `images` unset), and a file under `/images/cars/` has an `imageSources` URL; no image URL shared between two cars; `source` / `imageSources` format; every car file is in the ordered list and named `<brand>/<carId>.ts`; option ids are `<carId>#<index>`; `ev ⇒ co2 === 0`; powertrain↔fuel pairing (ev↔electric, phev↔phev, ice↔petrol|diesel); cars sharing a `model` don't mix `ev` with non-ev (`model-ev-mix`). Known data problems that need owner values sit in `KNOWN_ISSUES` in the test (shown as todos); a stale entry fails, so remove it in the PR that fixes the data. Never invent a value to clear one.
 
 **Where the figures come from.** `catalogue/_template.ts` documents every field. `mass` is **täismass** (maximum/gross laden mass), not tühimass or curb weight: both Estonian taxes use it (MSMS § 12, LS § 190²²; defined in LS § 2 p 89). `co2` is WLTP combined g/km; prices are € incl. VAT.
 
@@ -96,6 +97,7 @@ Each car (see `Car` in `types.ts`):
 ```ts
 {
   id, brand, name,
+  model?,                              // "BMW X3": variants share one picker card (see Models below)
   basePrice, discount,
   powertrain: "ice" | "phev" | "ev",   // controls mass tax threshold
   fuel: "petrol" | "diesel" | "phev" | "electric",  // controls fuel badge
@@ -119,6 +121,16 @@ Each car (see `Car` in `types.ts`):
 Both default to 0; shown in the Kindlustus block (kasko as €/mo, insurance as €/yr) and the comparison Insurance column, and added annually to `totalOverTerm`. (Historical note: kasko values were once mislabeled `€/yr` and pro-rated as annual, understating insurance ~12× — `insurance.ts` + its tests fixed that; don't reintroduce raw `mtpl + kasko` sums.)
 
 `baseRate` (percent) is the dealer's fixed spread on top of EURIBOR (Tesla ~1.39, BMW/Merc ~1.99). The **effective interest rate** is `baseRate + rates.euribor3m`, via `effectiveInterestRate(car)` in `rates.ts`.
+
+### Models and variants (`src/domain/models.ts`)
+
+Cars with the same `brand` + `model` are engine/trim variants of one model (#8). Each variant stays a full `Car`, so tax, insurance, rates and options stay per variant. Untagged cars are standalone. Today only `x3_30e` + `x3_m50` are tagged `"BMW X3"`, and `x3_30e` is disabled, so no model has two active variants yet.
+
+- **Grouping rule (owner):** fully electric cars are never grouped with ICE/PHEV variants; the iX3 is its own model, not an X3. `catalogue.test.ts` enforces it (`model-ev-mix`).
+- `modelsFor(activeCars)` drops disabled cars. A model sits at its first active variant's position in `cars.ts`. Variants are ordered cheapest first by `basePrice − discount`, and ties keep catalogue order. `modelsByBrand` pulls brands together at first appearance. `variantLabel` strips the model prefix from the name (`"BMW X3 M50"` → `"M50"`), so start variant names with the `model` string.
+- **Picker:** a model with 2+ active variants renders a `ModelCard`. Its radio selects the shown variant: the selected car if it is in the model, otherwise the cheapest. A `ui/Select` outside the radio's `<label>` switches variant through `useTransitionDispatch` (a separate Tab stop, on multi-variant cards only). Single-variant models render the plain `Card`.
+- **Switching variant keeps choices.** `selectCar` calls `selectionAfterCarSwitch`: for a sibling variant, `carryOverSelection` starts from the target's required preset and carries the user's own choices by option name. Options locked on the old variant (required or €0) aren't carried. A name locked on the target is already on. A name the target doesn't list (standard on a stronger variant) is dropped. A grouped choice replaces the target's required pick in that group. A name bundled by a selected tier on the target stays selected and isn't charged (`containedByMap`). Duplicate names map by occurrence. Any other switch, including re-selecting the same car, resets to the required preset. Comparison-row clicks go through the same action.
+- The comparison table keeps one row per variant and prefixes the caption with the model.
 
 Preview image cropping: `cropWidth` (number percent or CSS width; >100 zooms/crops) and `cropAnchor` (`"left"` default trims right; `"center"` centers the img so trim is symmetric; any CSS `object-position` works). The `src` is per-preset (`images.required | .recommended | .full`) — intentionally no per-paint image switch.
 
@@ -187,7 +199,7 @@ A `CollapsiblePanel`, closed by default, whose heading always shows the configur
 
 ## Common tasks
 
-**Add a car**: copy `src/domain/catalogue/_template.ts` to `src/domain/catalogue/<brand>/<carId>.ts`, fill it from the official configurator (incl. `source`), and add its import to the ordered list in `src/domain/cars.ts` where it should appear. Ids are stamped automatically. The brand section, comparison row, and financials all pick it up; `catalogue.test.ts` validates it. See `.kiro/skills/add-car/SKILL.md`.
+**Add a car**: copy `src/domain/catalogue/_template.ts` to `src/domain/catalogue/<brand>/<carId>.ts`, fill it from the official configurator (incl. `source`), and add its import to the ordered list in `src/domain/cars.ts` where it should appear. Ids are stamped automatically. The brand section, comparison row, and financials all pick it up; `catalogue.test.ts` validates it. For another engine/trim of an existing model, set the same `model` on every variant. See `.kiro/skills/add-car/SKILL.md`.
 
 **Add kasko quotes**: set `kaskoOffers: [82, 89, 96]` (MONTHLY €) on the car — the app averages them and shows "avg of N". For a single quote use `kasko: 89` (also monthly). MTPL stays annual. See `src/domain/insurance.ts`.
 

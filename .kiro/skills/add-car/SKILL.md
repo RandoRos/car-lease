@@ -27,7 +27,8 @@ Each car is one file, `src/domain/catalogue/<brand>/<carId>.ts`. The brand folde
    - `powerKw`: kW, not hp
    - `powertrain` / `fuel`: must pair as ev↔electric, phev↔phev, ice↔petrol|diesel
    - every option, with its price
-7. **Ask for anything missing.** Never guess or invent a price, CO2, mass, power, rate or insurance figure. Leave the field out (optional ones) or stop and ask (required ones).
+7. Variant of a model already in the catalogue (another engine or trim, e.g. a second X3)? Set the same `model` string on every variant, e.g. `model: "BMW X3"`, and start each `name` with it (`"BMW X3 30e"`), because the dropdown label is the name minus that prefix. Variants share one picker card with a variant dropdown, cheapest first (`basePrice − discount`). A fully electric car is never a variant of an ICE/PHEV model (the iX3 is its own model, not an X3); `catalogue.test.ts` fails on the mix (`model-ev-mix`). Name shared options exactly as the other variants do: switching variant carries the user's choices across by option name. Ask the owner if you're unsure whether two cars are one model.
+8. **Ask for anything missing.** Never guess or invent a price, CO2, mass, power, rate or insurance figure. Leave the field out (optional ones) or stop and ask (required ones).
 
 ## Edit an existing car
 
@@ -35,6 +36,7 @@ Each car is one file, `src/domain/catalogue/<brand>/<carId>.ts`. The brand folde
 - Units: `mtpl` is ANNUAL €. `kasko` is MONTHLY €. Several quotes go in `kaskoOffers: number[]` (monthly each; the app averages them). `baseRate` is the dealer spread in percent.
 - Options: mutually-exclusive choices share a `group`. Register a new group in `src/domain/sections.ts` (`groupLabels`, `groupDefaultLabels`, and a section's `groups`). A group can have at most one `required` option. A tier that bundles others uses `contains: [exact option names of this car]`. Option names must be unique within a car. Use `paintOptions({...})` from `catalogue/shared.ts` for the standard BMW-style paint group.
 - Images: `images.*` are always local `/images/cars/<carId>/<preset>.<ext>` paths paired with an `imageSources` URL (the test enforces both and checks the file exists). To change one image, replace its `imageSources` URL, delete the old file, run `npm run images:fetch`, then check that `images` still matches. (`--force` re-downloads every image.) Disabled cars aren't fetched; when re-enabling one, run the script and set its `images`.
+- To group existing cars as variants, add the same `model` to each (rules as in step 7 of "New car"). It changes no option id.
 - When the data changes, update `source.retrieved` (and `source.url` if it moved).
 
 ## Verify

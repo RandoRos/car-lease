@@ -11,6 +11,7 @@ import { cars, activeCars } from "../domain/cars.ts";
 import { presets } from "../domain/presets.ts";
 import { effectiveInterestRate, rates } from "../domain/rates.ts";
 import { optionsForPreset } from "../domain/options.ts";
+import { selectionAfterCarSwitch } from "../domain/models.ts";
 import { refreshEuribor } from "../domain/ratesFetch.ts";
 import { defaultCurrentCar } from "../domain/currentCar.ts";
 import {
@@ -92,15 +93,23 @@ export type Action =
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "selectCar": {
+      const from = selectedCar(state);
       const car =
         cars.find((c) => c.id === action.carId && !c.disabled) || activeCars[0];
       // Snap interest to the newly-selected car's dealer spread + EURIBOR.
       // Slider still overrides freely; changing car resets the what-if.
+      // Every entry point (variant dropdown, comparison row) goes through
+      // here, so switching to a sibling variant keeps the user's choices
+      // the same way everywhere (#8).
       return {
         ...state,
         selectedCarId: car.id,
         interestRate: effectiveInterestRate(car),
-        selectedOptionIds: idsForPreset(car, "required"),
+        selectedOptionIds: selectionAfterCarSwitch(
+          from,
+          car,
+          state.selectedOptionIds,
+        ),
       };
     }
     case "applyPreset": {
