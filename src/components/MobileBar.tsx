@@ -2,7 +2,6 @@ import { formatDelta, formatEUR } from "../domain/format.ts";
 import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
 import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
-import { baseline } from "../domain/currentCar.ts";
 import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
 
 export function MobileBar() {
@@ -12,7 +11,7 @@ export function MobileBar() {
   const price = totalPrice(car, opts, taxConfig);
   const { monthly } = leaseBreakdown(price, state);
   const annualTax = computeTaxFor(car, taxConfig.annual);
-  const monthlyDelta = monthly - baseline.monthlyPayment;
+  const monthlyDelta = monthly - state.currentCar.monthlyPayment;
 
   const deltaCls =
     monthlyDelta > 0

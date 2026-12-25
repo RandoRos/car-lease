@@ -36,7 +36,7 @@ export function Header() {
       <Button
         variant="outline"
         onClick={() => dispatch({ type: "reset" })}
-        title="Reset everything to defaults (shortcut: R)"
+        title="Reset configuration to defaults (shortcut: R)"
         className="shrink-0"
       >
         <svg
