@@ -4,34 +4,28 @@ import { Button } from "./ui/Button.tsx";
 export function Header() {
   const dispatch = useTransitionDispatch();
   return (
-    <header className="mb-6 md:mb-8 flex flex-wrap items-start justify-between gap-4">
+    <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight">
+        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
           Vehicle Configurator &amp; Lease Calculator
         </h1>
-        <p className="text-gray-500 mt-2 text-base md:text-lg">
-          Select your model, customize options, and instantly calculate your
-          estimated monthly lease.
-        </p>
-        <p className="text-xs text-gray-400 mt-2">
-          Shortcuts:{" "}
-          <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">
-            1
-          </kbd>
-          /
-          <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">
-            2
-          </kbd>
-          /
-          <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">
-            3
-          </kbd>{" "}
-          preset ·{" "}
-          <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">
-            R
-          </kbd>{" "}
-          reset
-        </p>
+        <div className="mt-1 flex flex-col md:flex-row md:flex-wrap md:items-baseline gap-x-3 gap-y-1">
+          <p className="text-gray-500 text-sm">
+            Select your model, customize options, and instantly calculate your
+            estimated monthly lease.
+          </p>
+          <p className="text-xs text-gray-400">
+            Shortcuts:{" "}
+            <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">1</kbd>
+            /
+            <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">2</kbd>
+            /
+            <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">3</kbd>{" "}
+            preset ·{" "}
+            <kbd className="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded font-mono text-[11px]">R</kbd>{" "}
+            reset
+          </p>
+        </div>
       </div>
       <Button
         variant="outline"

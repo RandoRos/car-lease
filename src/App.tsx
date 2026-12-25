@@ -11,11 +11,11 @@ import { MobileBar } from "./components/MobileBar.tsx";
 export function App() {
   return (
     <StoreProvider>
-      <div className="min-h-screen p-3 sm:p-4 md:p-8 pb-28 lg:pb-8">
+      <div className="min-h-screen p-3 sm:p-4 md:p-6 pb-28 lg:pb-6">
         <div className="max-w-7xl mx-auto">
           <Header />
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
-            <div className="lg:col-span-2 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+            <div className="lg:col-span-2 space-y-4">
               <ModelPicker />
               <OptionsPanel />
               <LeaseParams />
@@ -24,8 +24,10 @@ export function App() {
               <FinancialSummary />
             </div>
           </div>
-          <Tco />
-          <ComparisonTable />
+          <div className="mt-4 space-y-4">
+            <Tco />
+            <ComparisonTable />
+          </div>
         </div>
         <MobileBar />
       </div>

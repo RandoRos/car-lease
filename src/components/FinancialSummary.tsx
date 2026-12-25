@@ -70,12 +70,14 @@ export function FinancialSummary() {
     </Badge>
   );
 
+  // Always fully visible on desktop (#24): sticky, and if the viewport is too
+  // short for the whole card it scrolls inside itself instead of clipping.
   return (
-    <div className="bg-gray-900 text-white p-5 sm:p-6 rounded-2xl shadow-xl lg:sticky lg:top-6">
-      <h2 className="text-xl font-bold mb-6 border-b border-gray-700 pb-4">
+    <div className="bg-gray-900 text-white p-4 sm:p-5 rounded-2xl shadow-xl lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+      <h2 className="text-lg font-bold mb-2 border-b border-gray-700 pb-2">
         Financial Summary
       </h2>
-      <div className="space-y-4 text-sm">
+      <div className="space-y-2.5 text-sm">
         <div className="flex justify-between items-center">
           <span className="text-gray-400">Base Price</span>
           <span className="font-medium">{formatEUR(car.basePrice)}</span>
@@ -94,7 +96,7 @@ export function FinancialSummary() {
             +{formatEUR(optionsPrice)}
           </span>
         </div>
-        <div className="flex justify-between items-center border-b border-gray-700 pb-4">
+        <div className="flex justify-between items-center border-b border-gray-700 pb-2.5">
           <span className="text-gray-400 flex items-center gap-2">
             Registreerimistasu
             {estBadge}
@@ -104,7 +106,7 @@ export function FinancialSummary() {
           </span>
         </div>
 
-        <div className="flex justify-between items-end pt-2">
+        <div className="flex justify-between items-end">
           <span className="text-gray-300 font-semibold text-base">
             Total Vehicle Price
           </span>
@@ -116,7 +118,7 @@ export function FinancialSummary() {
           />
         </div>
 
-        <div className="mt-6 pt-6 border-t border-gray-700 space-y-4">
+        <div className="mt-3 pt-3 border-t border-gray-700 space-y-2.5">
           <div className="flex justify-between items-center">
             <span className="text-gray-400">
               Downpayment ({state.downpaymentPercent}%)
@@ -135,7 +137,7 @@ export function FinancialSummary() {
           </div>
         </div>
 
-        <div className="mt-6 pt-6 border-t border-gray-700 space-y-4">
+        <div className="mt-3 pt-3 border-t border-gray-700 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-gray-300 font-semibold text-base flex items-center gap-2">
               Aastamaks
@@ -150,7 +152,7 @@ export function FinancialSummary() {
           </div>
         </div>
 
-        <div className="mt-6 pt-6 border-t border-gray-700 space-y-4">
+        <div className="mt-3 pt-3 border-t border-gray-700 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-gray-300 font-semibold text-base flex items-center gap-2">
               Kindlustus
@@ -196,7 +198,7 @@ export function FinancialSummary() {
           </div>
         </div>
 
-        <div className="mt-8 bg-linear-to-br from-blue-600 to-blue-800 p-5 rounded-xl shadow-inner border border-blue-500/30">
+        <div className="mt-3 bg-linear-to-br from-blue-600 to-blue-800 p-4 rounded-xl shadow-inner border border-blue-500/30">
           <div className="text-blue-100 text-sm font-medium mb-1 uppercase tracking-wider">
             Est. Monthly Payment
           </div>
@@ -218,7 +220,7 @@ export function FinancialSummary() {
           <div className="text-blue-200 text-xs mt-1">
             vs {formatEUR(state.currentCar.monthlyPayment)} current
           </div>
-          <div className="text-blue-200 text-xs mt-3 flex items-center">
+          <div className="text-blue-200 text-xs mt-1.5 flex items-center">
             <svg
               className="w-4 h-4 mr-1"
               fill="none"
