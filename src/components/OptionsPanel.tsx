@@ -38,6 +38,12 @@ function previewCropWidth(car: Car): string {
   return typeof raw === "number" ? raw + "%" : raw;
 }
 
+// A €0 option is either standard on this variant (the model marks it
+// "included", #35) or a free row the dealer lists anyway.
+function freeLabel(option: CarOption): string {
+  return option.standard ? "Standard" : "Included";
+}
+
 const PRESET_KEY: Record<string, string> = {
   required: "1",
   recommended: "2",
@@ -81,7 +87,7 @@ function OptionRowView({
   } else {
     badgeRight = (
       <Badge tone="green" size="xs" uppercase>
-        Included
+        {freeLabel(option)}
       </Badge>
     );
   }
@@ -160,7 +166,7 @@ function GroupRowView({
         </span>
       ) : (
         <Badge tone="green" size="xs" uppercase>
-          Included
+          {freeLabel(chosen)}
         </Badge>
       );
   }
@@ -198,7 +204,9 @@ function GroupRowView({
         {row.options.map((opt) => (
           <option key={opt.id} value={opt.id}>
             {opt.name}
-            {opt.price > 0 ? " (+" + formatEUR(opt.price) + ")" : " (Included)"}
+            {opt.price > 0
+              ? " (+" + formatEUR(opt.price) + ")"
+              : " (" + freeLabel(opt) + ")"}
           </option>
         ))}
       </Select>
