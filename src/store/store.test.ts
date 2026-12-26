@@ -38,12 +38,20 @@ const variants = vi.hoisted(() => {
     { name: "Mats", price: 120 },
     { name: "Dealer kit", price: 150, required: true },
   ]);
-  return { low, high };
+  // Standalone car whose rims group lists one name twice (as X3 M50 does).
+  const twin: Car = {
+    ...make("test_twin", 1.5, [
+      { name: "Rims 21", price: 1260, group: "rims" },
+      { name: "Rims 21", price: 1779, group: "rims" },
+    ]),
+    model: undefined,
+  };
+  return { low, high, twin };
 });
 
 vi.mock("../domain/cars.ts", async (importOriginal) => {
   const real = await importOriginal<typeof import("../domain/cars.ts")>();
-  const extra = [variants.low, variants.high];
+  const extra = [variants.low, variants.high, variants.twin];
   return {
     ...real,
     cars: [...real.cars, ...extra],
@@ -141,8 +149,8 @@ describe("selectCar between sibling variants (#8)", () => {
 
   function onLowWithChoices(): AppState {
     let s = reducer(initialState(), { type: "selectCar", carId: low.id });
-    s = reducer(s, { type: "setGroupOption", group: "paint", optionName: "Metallic" });
-    s = reducer(s, { type: "setGroupOption", group: "rims", optionName: "Rims 21" });
+    s = reducer(s, { type: "setGroupOption", group: "paint", optionId: low.options![0].id });
+    s = reducer(s, { type: "setGroupOption", group: "rims", optionId: low.options![1].id });
     return reducer(s, { type: "toggleOption", optionId: low.options![2].id, checked: true });
   }
 
@@ -176,5 +184,22 @@ describe("selectCar between sibling variants (#8)", () => {
   it("resets to the required preset when re-selecting the same car", () => {
     const s = reducer(onLowWithChoices(), { type: "selectCar", carId: low.id });
     expect(optionNames(s)).toEqual(["Mats"]);
+  });
+});
+
+describe("setGroupOption", () => {
+  const { twin } = variants;
+  const [first, second] = twin.options!;
+  const onTwin = () => reducer(initialState(), { type: "selectCar", carId: twin.id });
+  it("picks the option by id when two options in the group share a name", () => {
+    let s = reducer(onTwin(), { type: "setGroupOption", group: "rims", optionId: second.id });
+    expect([...s.selectedOptionIds]).toEqual([second.id]);
+    s = reducer(s, { type: "setGroupOption", group: "rims", optionId: first.id });
+    expect([...s.selectedOptionIds]).toEqual([first.id]);
+  });
+  it("clears a group without a required option for an unknown id", () => {
+    let s = reducer(onTwin(), { type: "setGroupOption", group: "rims", optionId: second.id });
+    s = reducer(s, { type: "setGroupOption", group: "rims", optionId: "" });
+    expect(s.selectedOptionIds.size).toBe(0);
   });
 });

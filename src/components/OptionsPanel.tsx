@@ -185,18 +185,18 @@ function GroupRowView({
       <Select
         size="sm"
         aria-label={row.label}
-        value={chosen ? chosen.name : ""}
+        value={chosen ? chosen.id : ""}
         onChange={(e) =>
           dispatch({
             type: "setGroupOption",
             group: row.group,
-            optionName: e.target.value,
+            optionId: e.target.value,
           })
         }
       >
         {!row.required && <option value="">{row.defaultLabel}</option>}
         {row.options.map((opt) => (
-          <option key={opt.id} value={opt.name}>
+          <option key={opt.id} value={opt.id}>
             {opt.name}
             {opt.price > 0 ? " (+" + formatEUR(opt.price) + ")" : " (Included)"}
           </option>
