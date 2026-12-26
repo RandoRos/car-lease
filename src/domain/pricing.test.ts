@@ -66,9 +66,9 @@ describe("leaseBreakdown", () => {
 
 describe("options pricing + bundling", () => {
   const opts: CarOption[] = [
-    { id: "c#0", name: "Tier", price: 3000, contains: ["Heated seats"] },
-    { id: "c#1", name: "Heated seats", price: 800 },
-    { id: "c#2", name: "Tow bar", price: 1200 },
+    { id: "c#0", key: "0", name: "Tier", price: 3000, contains: ["Heated seats"] },
+    { id: "c#1", key: "1", name: "Heated seats", price: 800 },
+    { id: "c#2", key: "2", name: "Tow bar", price: 1200 },
   ];
 
   it("does not double-charge a bundled option", () => {
@@ -80,7 +80,7 @@ describe("options pricing + bundling", () => {
 describe("totalPrice", () => {
   it("adds discounted base + options + registration tax", () => {
     const car = makeCar({ basePrice: 50000, discount: 2000, co2: 100, mass: 2100 });
-    const opts: CarOption[] = [{ id: "c#0", name: "X", price: 1000 }];
+    const opts: CarOption[] = [{ id: "c#0", key: "0", name: "X", price: 1000 }];
     // regTax: base 150 + 100*5 + (2100-2000)*2 = 150 + 500 + 200 = 850.
     // total: 48000 + 1000 + 850 = 49850.
     expect(totalPrice(car, opts, taxConfig)).toBe(49850);

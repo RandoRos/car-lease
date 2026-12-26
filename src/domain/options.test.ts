@@ -12,6 +12,7 @@ import type { Car, CarOption } from "./types.ts";
 
 const opt = (o: Partial<CarOption> & { id: string; name: string }): CarOption => ({
   price: 100,
+  key: o.id.split("#")[1],
   ...o,
 });
 

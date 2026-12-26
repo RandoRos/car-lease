@@ -23,7 +23,7 @@ const variants = vi.hoisted(() => {
     mass: 2200,
     powerKw: 200,
     baseRate,
-    options: options.map((o, i) => ({ ...o, id: `${id}#${i}` })),
+    options: options.map((o, i) => ({ ...o, key: String(i), id: `${id}#${i}` })),
   });
   const low = make("test_x_low", 1.5, [
     { name: "Metallic", price: 1000, group: "paint" },

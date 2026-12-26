@@ -32,12 +32,14 @@ const carsData: RawCar[] = [
 ];
 
 // Assign a stable per-car id to every option so selection can be tracked
-// by id (Set<string>) instead of object reference. Stamping the id is what
-// turns each RawCarOption into a complete CarOption, so the cast to Car[]
-// is valid exactly after this loop runs.
+// by id (Set<string>) instead of object reference. Stamping the id and key is
+// what turns each RawCarOption into a complete CarOption, so the cast to
+// Car[] is valid exactly after this loop runs. Until the cars move to model
+// files (#35) the key is the list index.
 for (const car of carsData) {
   if (!car.options) continue;
   car.options.forEach((option, index) => {
+    (option as CarOption).key = String(index);
     (option as CarOption).id = car.id + "#" + index;
   });
 }

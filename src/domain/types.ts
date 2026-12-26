@@ -5,16 +5,24 @@ export type Powertrain = "ice" | "phev" | "ev";
 export type Fuel = "petrol" | "diesel" | "phev" | "electric";
 
 export interface CarOption {
-  /** Stable id assigned at load time as "<carId>#<index>". */
+  /** Stable id assigned at load time as "<carId>#<key>". */
   id: string;
+  /** The model option key (catalogue/shared.ts ModelOption). Variant
+   * carry-over matches on it, and (later) shared URLs encode it. */
+  key: string;
   name: string;
   price: number;
+  /** Manufacturer option code, e.g. BMW SA "337" (M Sportpaket). Not shown. */
+  code?: string;
   /** Mutually-exclusive dropdown group id (e.g. "paint", "rims"). */
   group?: string;
   /** Dealer-required — always on, not toggleable. */
   required?: boolean;
   /** Included by the "recommended" preset. */
   recommended?: boolean;
+  /** Standard on this variant (a model option the variant marks
+   * "included"): price 0, so it is locked on, and labelled "Standard". */
+  standard?: true;
   /** Names of options bundled into this tier; they don't double-charge. */
   contains?: string[];
   description?: string;
@@ -88,6 +96,10 @@ export interface Car {
   source?: CarSource;
   /** Configurator URL per preset image (see CarImageSources). */
   imageSources?: CarImageSources;
+  /** Folder under /images/cars/ that holds this car's images. Defaults to
+   * `id`; expandModel sets it to the model id when the images come from the
+   * model, so variants share one set of files. */
+  imageDir?: string;
 }
 
 /** One marginal CO2 bracket: `rate` applies to the portion at/above `from`. */

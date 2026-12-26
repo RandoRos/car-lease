@@ -19,6 +19,9 @@ const exampleOption = {
   // € incl. VAT (km-ga), as the configurator lists it for this car. 0 for
   // standard equipment that should still show as a row.
   price: 0,
+  // Manufacturer option code (BMW SA-Nr. "337", rims "3SL", paint "C7U").
+  // Not shown in the UI.
+  code: "TODO",
   // Mutually-exclusive dropdown id ("paint", "rims", "interior", "mbPackage",
   // "teslaVersion"). A new id must be registered in sections.ts (groupLabels,
   // groupDefaultLabels, a section's `groups`). Omit for a plain toggle.

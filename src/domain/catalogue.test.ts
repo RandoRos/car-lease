@@ -164,10 +164,10 @@ function makeCar(id: string, patch: Partial<Car> = {}): Car {
     },
     imageSources: { required: `https://img.example/${id}/req.jpg` },
     options: [
-      { id: `${id}#0`, name: "Paint A", price: 1000, group: "paint" },
-      { id: `${id}#1`, name: "Paint B", price: 2000, group: "paint" },
-      { id: `${id}#2`, name: "Pack", price: 3000, contains: ["Extra"] },
-      { id: `${id}#3`, name: "Extra", price: 500 },
+      { id: `${id}#0`, key: "0", name: "Paint A", price: 1000, group: "paint" },
+      { id: `${id}#1`, key: "1", name: "Paint B", price: 2000, group: "paint" },
+      { id: `${id}#2`, key: "2", name: "Pack", price: 3000, contains: ["Extra"] },
+      { id: `${id}#3`, key: "3", name: "Extra", price: 500 },
     ],
     ...patch,
   };

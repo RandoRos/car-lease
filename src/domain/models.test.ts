@@ -30,7 +30,7 @@ function car(id: string, patch: Partial<Car> = {}, options: RawCarOption[] = [])
     mass: 2200,
     powerKw: 200,
     ...patch,
-    options: options.map((o, i) => ({ ...o, id: `${id}#${i}` })),
+    options: options.map((o, i) => ({ ...o, key: String(i), id: `${id}#${i}` })),
   };
 }
 
