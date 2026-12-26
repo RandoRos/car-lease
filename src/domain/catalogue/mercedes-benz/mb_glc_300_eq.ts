@@ -2,6 +2,7 @@ import { paintOptions, type RawCar } from "../shared.ts";
 
 const car: RawCar = {
   id: "mb_glc_300_eq",
+  disabled: true, // hidden from picker/comparison; keep data to re-enable later
   brand: "Mercedes-Benz",
   name: "Mercedes GLC 300 EQ 4MATIC",
   basePrice: 74152,
