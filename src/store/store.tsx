@@ -81,7 +81,8 @@ export type Action =
   | { type: "applyPreset"; presetId: string }
   | { type: "setComparePreset"; presetId: string }
   | { type: "toggleOption"; optionId: string; checked: boolean }
-  | { type: "setGroupOption"; group: string; optionName: string }
+  // By id: two options in one group may share a name (X3 M50 rims, #23).
+  | { type: "setGroupOption"; group: string; optionId: string }
   | { type: "setParam"; key: keyof AppState; value: number }
   | { type: "resetInterestRate" }
   | { type: "reset" }
@@ -129,7 +130,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const groupOptions = (car.options || []).filter(
         (o) => o.group === action.group,
       );
-      let chosen = groupOptions.find((o) => o.name === action.optionName);
+      let chosen = groupOptions.find((o) => o.id === action.optionId);
       if (!chosen) chosen = groupOptions.find((o) => o.required);
       const ids = new Set(state.selectedOptionIds);
       for (const o of groupOptions) ids.delete(o.id);

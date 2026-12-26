@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkImageResponse,
   detectImageType,
+  imageDirOf,
   isLocalImagePathFor,
   localImagePath,
   mismatchHint,
@@ -109,7 +110,10 @@ describe("localImagePath / isLocalImagePathFor", () => {
   });
 });
 
-type PlanCar = Pick<Car, "id" | "disabled" | "imageSources" | "images">;
+type PlanCar = Pick<
+  Car,
+  "id" | "disabled" | "imageSources" | "images" | "imageDir"
+>;
 
 const car = (id: string, patch: Partial<PlanCar> = {}): PlanCar => ({
   id,
@@ -138,6 +142,7 @@ describe("planDownloads", () => {
     expect(plan.skip[0].existingPath).toBe("/images/cars/a/required.webp");
     expect(plan.download[0]).toEqual({
       carId: "a",
+      dir: "a",
       preset: "full",
       url: "https://cdn.example/a/f",
       expectedPath: "/images/cars/a/full.webp",
@@ -186,11 +191,58 @@ describe("planDownloads", () => {
     expect(keys(plan.download)).toEqual(["b/required", "b/full"]);
     expect(plan.disabledCarIds).toEqual(["a"]);
   });
+
+  // Two variants inheriting the model's images (expandModel sets imageDir).
+  const shared = (id: string, patch: Partial<PlanCar> = {}): PlanCar => ({
+    ...car("m"),
+    id,
+    imageDir: "m",
+    ...patch,
+  });
+
+  it("plans one job per preset for an image the variants share", () => {
+    const plan = planDownloads([shared("v1"), shared("v2")], new Set());
+    expect(keys(plan.download)).toEqual(["v1/required", "v1/full"]);
+    expect(plan.download.map((j) => j.dir)).toEqual(["m", "m"]);
+    expect(plan.download[0].url).toBe("https://cdn.example/m/r");
+  });
+
+  it("looks for an existing shared image in the model folder", () => {
+    const plan = planDownloads(
+      [shared("v1")],
+      new Set(["/images/cars/m/required.webp", "/images/cars/v1/full.webp"]),
+    );
+    expect(keys(plan.skip)).toEqual(["v1/required"]);
+    expect(keys(plan.download)).toEqual(["v1/full"]);
+  });
+
+  it("fetches a shared image when any variant using it is active", () => {
+    const plan = planDownloads(
+      [shared("v1", { disabled: true }), shared("v2")],
+      new Set(),
+    );
+    expect(keys(plan.download)).toEqual(["v2/required", "v2/full"]);
+    expect(plan.disabledCarIds).toEqual([]);
+    const off = planDownloads(
+      [shared("v1", { disabled: true }), shared("v2", { disabled: true })],
+      new Set(),
+    );
+    expect(off.download).toEqual([]);
+    expect(off.disabledCarIds).toEqual(["v1", "v2"]);
+  });
+});
+
+describe("imageDirOf", () => {
+  it("is the car id unless the images come from the model", () => {
+    expect(imageDirOf({ id: "a" })).toBe("a");
+    expect(imageDirOf({ id: "a", imageDir: "m" })).toBe("m");
+  });
 });
 
 describe("mismatchHint", () => {
   const job = {
     carId: "a",
+    dir: "a",
     preset: "full" as const,
     url: "https://cdn.example/a/f",
   };

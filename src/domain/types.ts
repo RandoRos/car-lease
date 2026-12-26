@@ -5,17 +5,26 @@ export type Powertrain = "ice" | "phev" | "ev";
 export type Fuel = "petrol" | "diesel" | "phev" | "electric";
 
 export interface CarOption {
-  /** Stable id assigned at load time as "<carId>#<index>". */
+  /** Stable id assigned at load time as "<carId>#<key>". */
   id: string;
+  /** The model option key (catalogue/shared.ts ModelOption). Variant
+   * carry-over matches on it, and (later) shared URLs encode it. */
+  key: string;
   name: string;
   price: number;
+  /** Manufacturer option code, e.g. BMW SA "337" (M Sportpaket). Not shown. */
+  code?: string;
   /** Mutually-exclusive dropdown group id (e.g. "paint", "rims"). */
   group?: string;
   /** Dealer-required — always on, not toggleable. */
   required?: boolean;
   /** Included by the "recommended" preset. */
   recommended?: boolean;
-  /** Names of options bundled into this tier; they don't double-charge. */
+  /** Standard on this variant (a model option the variant marks
+   * "included"): price 0, so it is locked on, and labelled "Standard". */
+  standard?: true;
+  /** Ids of this car's options bundled into this tier; they don't
+   * double-charge. Ids, not names: names may repeat within a car. */
   contains?: string[];
   description?: string;
   /** Explicit section override (rarely needed). */
@@ -51,11 +60,10 @@ export interface Car {
   id: string;
   brand: string;
   name: string;
-  /** Model this car is a variant of, e.g. "BMW X3" for "BMW X3 M50". Cars
-   * with the same brand + model share one picker card with a variant
-   * dropdown (domain/models.ts). Must match exactly across variants; never
-   * mix "ev" with non-ev powertrains under one model. Omit for a standalone
-   * car. */
+  /** Model this car is a variant of, e.g. "BMW X3" for "BMW X3 M50". Set
+   * from the model file's `model` (catalogue/shared.ts RawModel), so all
+   * variants of one file share it and one picker card with a variant
+   * dropdown (domain/models.ts). Unset for a single-variant model. */
   model?: string;
   /** Hide this car from the model picker and comparison without deleting it.
    * Filtered out by `activeCars` in domain/cars.ts. */
@@ -88,6 +96,10 @@ export interface Car {
   source?: CarSource;
   /** Configurator URL per preset image (see CarImageSources). */
   imageSources?: CarImageSources;
+  /** Folder under /images/cars/ that holds this car's images. Defaults to
+   * `id`; expandModel sets it to the model id when the images come from the
+   * model, so variants share one set of files. */
+  imageDir?: string;
 }
 
 /** One marginal CO2 bracket: `rate` applies to the portion at/above `from`. */

@@ -1,15 +1,18 @@
 // Pure catalogue validator. No fs, no Vite: everything that depends on the
-// environment (public/ file list, car files on disk, today's date) comes in
-// through `ctx`, so each rule can be unit-tested with synthetic cars.
+// environment (public/ file list, model files on disk, today's date) comes in
+// through `ctx`, so each rule can be unit-tested with synthetic data.
+// validateModels checks the model files as written; validateCatalogue checks
+// the Car[] that expandModel makes of them.
 import type { OptionSection } from "../sections.ts";
 import {
   CAR_IMAGE_DIR,
   IMAGE_EXTS,
   IMAGE_PRESETS,
+  imageDirOf,
   isLocalImagePathFor,
 } from "../imageFiles.ts";
-import { modelKey } from "../models.ts";
 import type { Car, Fuel, ImagePreset, Powertrain } from "../types.ts";
+import type { RawModel, VariantOptionPatch } from "./shared.ts";
 
 export type Rule =
   | "unique-car-id"
@@ -18,7 +21,6 @@ export type Rule =
   | "contains-exists"
   | "group-registered"
   | "group-single-required"
-  | "unique-option-name"
   | "local-image-exists"
   | "image-local-only"
   | "image-source-path"
@@ -28,20 +30,23 @@ export type Rule =
   | "option-id-format"
   | "ev-zero-co2"
   | "powertrain-fuel"
-  | "model-ev-mix";
+  | "model-ev-mix"
+  | "model-shape"
+  | "unique-model-id"
+  | "unique-model-name"
+  | "option-key-format"
+  | "override-key-exists"
+  | "override-format"
+  | "override-conflict";
 
 export interface Problem {
   rule: Rule;
+  /** Car id, or the model id for a model-file rule. */
   carId: string;
-  /** Field path inside the car, e.g. "co2", "images.full", "options[8].name". */
+  /** Field path inside the car, e.g. "co2", "images.full", "options[8].name",
+   * or inside the model file, e.g. "variants[1].options.rims19". */
   path: string;
   message: string;
-}
-
-/** A car module found on disk, `path` relative to catalogue/ ("bmw/x3_m50.ts"). */
-export interface CarFile {
-  path: string;
-  car: { id: string; brand: string };
 }
 
 export interface CatalogueContext {
@@ -49,8 +54,6 @@ export interface CatalogueContext {
   sections: OptionSection[];
   /** Files under public/, as the app references them ("/images/x.jpg"). */
   publicFiles: ReadonlySet<string>;
-  /** Car files on disk. Omit to skip the catalogue-files rule. */
-  carFiles?: CarFile[];
   /** ISO "YYYY-MM-DD"; `source.retrieved` may not be later than this. */
   today: string;
 }
@@ -124,7 +127,10 @@ export function validateCatalogue(
 
   const sectionGroups = new Set(ctx.sections.flatMap((s) => s.groups ?? []));
   // url → the first car that uses it, for image-unique-across-cars.
-  const imageOwner = new Map<string, { carId: string; path: string }>();
+  const imageOwner = new Map<
+    string,
+    { carId: string; dir: string; path: string }
+  >();
   const seenOptionIds = new Set<string>();
 
   for (const car of cars) {
@@ -240,19 +246,18 @@ export function validateCatalogue(
 
     // options
     const options = car.options ?? [];
-    const names = new Set(options.map((o) => o.name));
-    const firstIndexByName = new Map<string, number>();
+    const optionIds = new Set(options.map((o) => o.id));
     const groupsChecked = new Set<string>();
     const firstRequiredByGroup = new Map<string, number>();
     options.forEach((option, i) => {
       const at = `options[${i}]`;
 
-      if (option.id !== `${car.id}#${i}`) {
+      if (!isText(option.key) || option.id !== `${car.id}#${option.key}`) {
         add(
           "option-id-format",
           id,
           `${at}.id`,
-          `option id "${option.id}" should be "${car.id}#${i}"`,
+          `option id "${option.id}" should be "${car.id}#<key>" with key "${option.key}"`,
         );
       }
       if (seenOptionIds.has(option.id)) {
@@ -281,32 +286,21 @@ export function validateCatalogue(
         );
       }
 
-      // `contains` and the "Sisaldub" pill match by name, so a duplicate name
-      // makes those lookups ambiguous.
-      const first = firstIndexByName.get(option.name);
-      if (first === undefined) firstIndexByName.set(option.name, i);
-      else
-        add(
-          "unique-option-name",
-          id,
-          `${at}.name`,
-          `option name "${option.name}" repeats options[${first}]`,
-        );
-
-      (option.contains ?? []).forEach((name, j) => {
-        if (name === option.name) {
+      // `contains` holds option ids of the same car.
+      (option.contains ?? []).forEach((ref, j) => {
+        if (ref === option.id) {
           add(
             "contains-exists",
             id,
             `${at}.contains[${j}]`,
             `"${option.name}" contains itself`,
           );
-        } else if (!names.has(name)) {
+        } else if (!optionIds.has(ref)) {
           add(
             "contains-exists",
             id,
             `${at}.contains[${j}]`,
-            `"${name}" is not an option of ${id}`,
+            `"${ref}" is not an option id of ${id}`,
           );
         }
       });
@@ -344,6 +338,7 @@ export function validateCatalogue(
     });
 
     // images
+    const dir = imageDirOf({ id, imageDir: car.imageDir });
     const carUrls = new Map<string, string>(); // url → first path in this car
     for (const preset of PRESETS) {
       const src = car.images?.[preset];
@@ -370,7 +365,7 @@ export function validateCatalogue(
       const src = car.imageSources?.[preset];
       const img = car.images?.[preset];
       const path = `images.${preset}`;
-      const expected = `${CAR_IMAGE_DIR}/${id}/${preset}.<${IMAGE_EXTS.join("|")}>`;
+      const expected = `${CAR_IMAGE_DIR}/${dir}/${preset}.<${IMAGE_EXTS.join("|")}>`;
       if (src === undefined || src === "") {
         if (img?.startsWith(CAR_IMAGE_DIR + "/")) {
           add(
@@ -390,7 +385,7 @@ export function validateCatalogue(
             `imageSources.${preset} is set but images.${preset} is not; run npm run images:fetch and set it to ${expected}`,
           );
         }
-      } else if (!isLocalImagePathFor(img, id, preset)) {
+      } else if (!isLocalImagePathFor(img, dir, preset)) {
         add(
           "image-source-path",
           id,
@@ -449,11 +444,12 @@ export function validateCatalogue(
     }
 
     // image-unique-across-cars: the same car may reuse an image across
-    // presets; two different cars sharing one is a copy-paste leftover.
+    // presets, and variants share their model's images (one imageDir); two
+    // other cars sharing one is a copy-paste leftover.
     for (const [url, path] of carUrls) {
       const owner = imageOwner.get(url);
-      if (owner === undefined) imageOwner.set(url, { carId: id, path });
-      else if (owner.carId !== id) {
+      if (owner === undefined) imageOwner.set(url, { carId: id, dir, path });
+      else if (owner.dir !== dir) {
         add(
           "image-unique-across-cars",
           id,
@@ -464,32 +460,256 @@ export function validateCatalogue(
     }
   }
 
-  // model-ev-mix: the owner's rule for #8 is that fully electric cars are
-  // their own model (the iX3 is not an X3), so variants under one model are
-  // either all ev or all ICE/PHEV. Disabled cars count too, so re-enabling
-  // one can't break the rule.
-  const firstOfModel = new Map<string, Car>();
-  for (const car of cars) {
-    if (!car.model) continue;
-    const key = modelKey(car);
-    const first = firstOfModel.get(key);
-    if (first === undefined) firstOfModel.set(key, car);
-    else if ((first.powertrain === "ev") !== (car.powertrain === "ev")) {
-      add(
-        "model-ev-mix",
-        car.id,
-        "model",
-        `model "${car.model}" mixes ${car.powertrain} ${car.id} with ${first.powertrain} ${first.id}; an ev must be its own model`,
-      );
+  return problems;
+}
+
+/** A model module found on disk, `path` relative to catalogue/ ("bmw/i3.ts"). */
+export interface ModelFile {
+  path: string;
+  model: { id: string; brand: string };
+}
+
+export interface ModelContext {
+  /** Model files on disk. Omit to skip the catalogue-files rule. */
+  modelFiles?: ModelFile[];
+}
+
+const MODEL_ID = /^[a-z0-9_]+$/;
+// Integer-like keys would be listed first by Object.entries, out of
+// declaration order; a leading lowercase letter rules them out.
+const OPTION_KEY = /^[a-z][A-Za-z0-9]*$/;
+const AVAILABILITY = ["required", "included", "unavailable"];
+const PATCH_FIELDS: readonly (keyof VariantOptionPatch)[] = [
+  "price",
+  "required",
+  "included",
+  "recommended",
+  "description",
+];
+
+export function validateModels(
+  models: readonly RawModel[],
+  ctx: ModelContext = {},
+): Problem[] {
+  const problems: Problem[] = [];
+  const add = (rule: Rule, modelId: string, path: string, message: string) =>
+    problems.push({ rule, carId: modelId, path, message });
+
+  const idCounts = new Map<string, number>();
+  for (const m of models) idCounts.set(m.id, (idCounts.get(m.id) ?? 0) + 1);
+  // car id → model that defines it, for unique-model-id.
+  const carOwner = new Map<string, string>();
+  for (const m of models) {
+    for (const v of m.variants ?? []) {
+      if (!carOwner.has(v.id)) carOwner.set(v.id, m.id);
     }
   }
+  const reportedDup = new Set<string>();
+  const firstByName = new Map<string, string>();
 
-  // catalogue-files: a car file that isn't in the ordered list in cars.ts
+  for (const model of models) {
+    const id = isText(model.id) ? model.id : "<missing id>";
+    const variants = model.variants ?? [];
+
+    // model-shape
+    if (!MODEL_ID.test(model.id ?? "")) {
+      add(
+        "model-shape",
+        id,
+        "id",
+        `model id "${model.id}" must match ${MODEL_ID}`,
+      );
+    }
+    if (!isText(model.brand)) {
+      add("model-shape", id, "brand", "brand must be a non-empty string");
+    }
+    if (variants.length === 0) {
+      add("model-shape", id, "variants", "a model needs at least one variant");
+    }
+    if (variants.length > 1 && !isText(model.model)) {
+      add(
+        "model-shape",
+        id,
+        "model",
+        `model (the shared display name) must be set with ${variants.length} variants`,
+      );
+    }
+
+    // unique-model-id: model ids and car ids both name image folders.
+    if ((idCounts.get(model.id) ?? 0) > 1 && !reportedDup.has(model.id)) {
+      reportedDup.add(model.id);
+      add(
+        "unique-model-id",
+        id,
+        "id",
+        `model id "${model.id}" is used ${idCounts.get(model.id)} times`,
+      );
+    }
+    const owner = carOwner.get(model.id);
+    if (owner !== undefined && owner !== model.id) {
+      add(
+        "unique-model-id",
+        id,
+        "id",
+        `model id "${model.id}" is a car id in model ${owner}`,
+      );
+    }
+
+    // unique-model-name: carry-over treats brand + model as one model, so
+    // it must be one file.
+    if (isText(model.model)) {
+      const key = model.brand + "\u0000" + model.model;
+      const first = firstByName.get(key);
+      if (first === undefined) firstByName.set(key, id);
+      else {
+        add(
+          "unique-model-name",
+          id,
+          "model",
+          `model "${model.model}" is already defined in model ${first}`,
+        );
+      }
+    }
+
+    // options
+    const options = model.options ?? {};
+    const keys = new Set(Object.keys(options));
+    for (const [key, option] of Object.entries(options)) {
+      if (!OPTION_KEY.test(key)) {
+        add(
+          "option-key-format",
+          id,
+          `options.${key}`,
+          `option key "${key}" must match ${OPTION_KEY}`,
+        );
+      }
+      (option.contains ?? []).forEach((ref, j) => {
+        const at = `options.${key}.contains[${j}]`;
+        if (ref === key) {
+          add("contains-exists", id, at, `"${key}" contains itself`);
+        } else if (!keys.has(ref)) {
+          add(
+            "contains-exists",
+            id,
+            at,
+            `"${ref}" is not an option key of ${id}`,
+          );
+        }
+      });
+    }
+
+    // overrides
+    variants.forEach((variant, vi) => {
+      for (const [key, override] of Object.entries(variant.options ?? {})) {
+        const at = `variants[${vi}].options.${key}`;
+        if (!keys.has(key)) {
+          add(
+            "override-key-exists",
+            id,
+            at,
+            `"${key}" is not an option key of ${id}`,
+          );
+        }
+        if (typeof override === "string") {
+          if (!AVAILABILITY.includes(override)) {
+            add(
+              "override-format",
+              id,
+              at,
+              `override "${override}" must be ${AVAILABILITY.join("|")} or an object`,
+            );
+          }
+          continue;
+        }
+        if (typeof override !== "object" || override === null) {
+          add(
+            "override-format",
+            id,
+            at,
+            "override must be a string or an object",
+          );
+          continue;
+        }
+        for (const field of Object.keys(override)) {
+          if (!PATCH_FIELDS.includes(field as keyof VariantOptionPatch)) {
+            add(
+              "override-format",
+              id,
+              `${at}.${field}`,
+              `"${field}" can't be overridden per variant (allowed: ${PATCH_FIELDS.join(", ")})`,
+            );
+          }
+        }
+        if (
+          override.price !== undefined &&
+          !(isNum(override.price) && override.price >= 0)
+        ) {
+          add(
+            "override-format",
+            id,
+            `${at}.price`,
+            `price ${override.price} must be a number ≥ 0`,
+          );
+        }
+        for (const flag of ["required", "included", "recommended"] as const) {
+          const v = override[flag];
+          if (v !== undefined && typeof v !== "boolean") {
+            add(
+              "override-format",
+              id,
+              `${at}.${flag}`,
+              `${flag} must be a boolean`,
+            );
+          }
+        }
+        if (override.description !== undefined && !isText(override.description)) {
+          add(
+            "override-format",
+            id,
+            `${at}.description`,
+            "description must be a non-empty string",
+          );
+        }
+        // "included" means standard at price 0, so a price or a dealer
+        // requirement next to it contradicts it.
+        if (
+          override.included === true &&
+          (override.required === true || override.price !== undefined)
+        ) {
+          add(
+            "override-conflict",
+            id,
+            at,
+            "included can't be combined with required: true or a price",
+          );
+        }
+      }
+    });
+
+    // model-ev-mix: the owner's rule for #8 is that fully electric cars are
+    // their own model (the iX3 is not an X3), so a model's variants are either
+    // all ev or all ICE/PHEV. Disabled variants count too, so re-enabling one
+    // can't break the rule.
+    const first = variants[0];
+    variants.forEach((variant, vi) => {
+      if (vi === 0) return;
+      if ((variant.powertrain === "ev") !== (first.powertrain === "ev")) {
+        add(
+          "model-ev-mix",
+          id,
+          `variants[${vi}].powertrain`,
+          `${variant.powertrain} ${variant.id} next to ${first.powertrain} ${first.id}; an ev must be its own model`,
+        );
+      }
+    });
+  }
+
+  // catalogue-files: a model file that isn't in the ordered list in cars.ts
   // would silently never show up.
-  if (ctx.carFiles) {
+  if (ctx.modelFiles) {
     const fileIds = new Set<string>();
-    for (const file of ctx.carFiles) {
-      const { id, brand } = file.car;
+    for (const file of ctx.modelFiles) {
+      const { id, brand } = file.model;
       fileIds.add(id);
       const expected = `${brandSlug(brand)}/${id}.ts`;
       if (file.path !== expected) {
@@ -505,21 +725,20 @@ export function validateCatalogue(
           "catalogue-files",
           id,
           "file",
-          `catalogue/${file.path} is not in the ordered car list in cars.ts`,
+          `catalogue/${file.path} is not in the ordered model list in cars.ts`,
         );
       }
     }
-    for (const car of cars) {
-      if (!fileIds.has(car.id)) {
+    for (const model of models) {
+      if (!fileIds.has(model.id)) {
         add(
           "catalogue-files",
-          car.id,
+          model.id,
           "file",
-          `no catalogue/<brand>/${car.id}.ts file exports this car`,
+          `no catalogue/<brand>/${model.id}.ts file exports this model`,
         );
       }
     }
   }
-
   return problems;
 }

@@ -12,6 +12,7 @@ import type { Car, CarOption } from "./types.ts";
 
 const opt = (o: Partial<CarOption> & { id: string; name: string }): CarOption => ({
   price: 100,
+  key: o.id.split("#")[1],
   ...o,
 });
 
@@ -23,7 +24,7 @@ const car = {
     opt({ id: "c#2", name: "Rec", price: 200, recommended: true }),
     opt({ id: "c#3", name: "Paint A", price: 300, group: "paint" }),
     opt({ id: "c#4", name: "Paint B", price: 600, group: "paint" }),
-    opt({ id: "c#5", name: "Tier", price: 1000, contains: ["Rec"] }),
+    opt({ id: "c#5", name: "Tier", price: 1000, contains: ["c#2"] }),
   ],
 } as unknown as Car;
 
@@ -52,8 +53,13 @@ describe("optionsForPreset", () => {
 });
 
 describe("bundling", () => {
-  it("containedByMap maps bundled names to the tier", () => {
-    expect(containedByMap([car.options![5]])).toEqual({ Rec: "Tier" });
+  it("containedByMap maps bundled option ids to the tier name", () => {
+    expect(containedByMap([car.options![5]])).toEqual({ "c#2": "Tier" });
+  });
+  it("tells two same-named options apart by id", () => {
+    const twin = opt({ id: "c#6", name: "Rec", price: 200 });
+    // Only c#2 is bundled; its same-named twin c#6 is still charged.
+    expect(totalOptionsPrice([car.options![5], car.options![2], twin])).toBe(1200);
   });
   it("does not double-charge bundled options", () => {
     const sel = [car.options![2], car.options![5]];

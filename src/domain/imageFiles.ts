@@ -15,21 +15,27 @@ export const IMAGE_EXTS: readonly ImageExt[] = ["jpg", "png", "webp", "avif"];
 /** Public URL prefix of downloaded car images (public/images/cars/ on disk). */
 export const CAR_IMAGE_DIR = "/images/cars";
 
+/** Folder under /images/cars/ for a car: its own id, or the model id when
+ * the images come from the model file (expandModel sets imageDir). */
+export function imageDirOf(car: Pick<Car, "id" | "imageDir">): string {
+  return car.imageDir ?? car.id;
+}
+
 export function localImagePath(
-  carId: string,
+  dir: string,
   preset: ImagePreset,
   ext: ImageExt,
 ): string {
-  return `${CAR_IMAGE_DIR}/${carId}/${preset}.${ext}`;
+  return `${CAR_IMAGE_DIR}/${dir}/${preset}.${ext}`;
 }
 
-/** True when `path` is `/images/cars/<carId>/<preset>.<jpg|png|webp|avif>`. */
+/** True when `path` is `/images/cars/<dir>/<preset>.<jpg|png|webp|avif>`. */
 export function isLocalImagePathFor(
   path: string,
-  carId: string,
+  dir: string,
   preset: ImagePreset,
 ): boolean {
-  return IMAGE_EXTS.some((ext) => path === localImagePath(carId, preset, ext));
+  return IMAGE_EXTS.some((ext) => path === localImagePath(dir, preset, ext));
 }
 
 const ascii = (bytes: Uint8Array, from: number, to: number) =>
@@ -95,7 +101,11 @@ export function checkImageResponse(
 }
 
 export interface ImageJob {
+  /** The (first active) car the image belongs to. */
   carId: string;
+  /** Folder under /images/cars/: the car id, or the model id for an image
+   * the model's variants share. */
+  dir: string;
   preset: ImagePreset;
   url: string;
   /** What the car's `images[preset]` currently says, if anything. */
@@ -111,31 +121,44 @@ export interface DownloadPlan {
   disabledCarIds: string[];
 }
 
-type PlannableCar = Pick<Car, "id" | "disabled" | "imageSources" | "images">;
+type PlannableCar = Pick<
+  Car,
+  "id" | "disabled" | "imageSources" | "images" | "imageDir"
+>;
 
 /** Which presets to fetch. `existingFiles` are public paths
  * ("/images/cars/x3_m50/full.webp"). A preset with a file in any extension
- * counts as present, so a format change at the CDN doesn't cause re-downloads. */
+ * counts as present, so a format change at the CDN doesn't cause re-downloads.
+ * Variants sharing a model image (one imageDir) give one job, fetched when
+ * any of them is active. */
 export function planDownloads(
   cars: readonly PlannableCar[],
   existingFiles: ReadonlySet<string>,
   { force = false }: { force?: boolean } = {},
 ): DownloadPlan {
   const plan: DownloadPlan = { download: [], skip: [], disabledCarIds: [] };
+  const activeDirs = new Set(
+    cars.filter((c) => !c.disabled).map((c) => imageDirOf(c)),
+  );
+  const planned = new Set<string>();
   for (const car of cars) {
+    const dir = imageDirOf(car);
     if (car.disabled) {
-      if (car.imageSources && Object.keys(car.imageSources).length > 0)
-        plan.disabledCarIds.push(car.id);
+      const hasSources =
+        !!car.imageSources && Object.keys(car.imageSources).length > 0;
+      if (hasSources && !activeDirs.has(dir)) plan.disabledCarIds.push(car.id);
       continue;
     }
     for (const preset of IMAGE_PRESETS) {
       const url = car.imageSources?.[preset];
-      if (!url) continue;
+      if (!url || planned.has(dir + "/" + preset)) continue;
+      planned.add(dir + "/" + preset);
       const existingPath = IMAGE_EXTS.map((ext) =>
-        localImagePath(car.id, preset, ext),
+        localImagePath(dir, preset, ext),
       ).find((p) => existingFiles.has(p));
       const job: ImageJob = {
         carId: car.id,
+        dir,
         preset,
         url,
         ...(car.images?.[preset] !== undefined && {

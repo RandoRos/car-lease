@@ -38,6 +38,12 @@ function previewCropWidth(car: Car): string {
   return typeof raw === "number" ? raw + "%" : raw;
 }
 
+// A €0 option is either standard on this variant (the model marks it
+// "included", #35) or a free row the dealer lists anyway.
+function freeLabel(option: CarOption): string {
+  return option.standard ? "Standard" : "Included";
+}
+
 const PRESET_KEY: Record<string, string> = {
   required: "1",
   recommended: "2",
@@ -54,7 +60,7 @@ function OptionRowView({
   containedBy: Record<string, string>;
 }) {
   const { dispatch } = useStore();
-  const isContained = option.name in containedBy;
+  const isContained = option.id in containedBy;
   const isLocked = !!option.required || option.price === 0 || isContained;
   const isSelected = selectedIds.has(option.id) || isContained;
 
@@ -69,7 +75,7 @@ function OptionRowView({
   if (isContained) {
     badgeRight = (
       <Badge tone="green" size="xs" className="normal-case">
-        Sisaldub: {containedBy[option.name]}
+        Sisaldub: {containedBy[option.id]}
       </Badge>
     );
   } else if (option.price > 0) {
@@ -81,7 +87,7 @@ function OptionRowView({
   } else {
     badgeRight = (
       <Badge tone="green" size="xs" uppercase>
-        Included
+        {freeLabel(option)}
       </Badge>
     );
   }
@@ -160,7 +166,7 @@ function GroupRowView({
         </span>
       ) : (
         <Badge tone="green" size="xs" uppercase>
-          Included
+          {freeLabel(chosen)}
         </Badge>
       );
   }
@@ -185,20 +191,22 @@ function GroupRowView({
       <Select
         size="sm"
         aria-label={row.label}
-        value={chosen ? chosen.name : ""}
+        value={chosen ? chosen.id : ""}
         onChange={(e) =>
           dispatch({
             type: "setGroupOption",
             group: row.group,
-            optionName: e.target.value,
+            optionId: e.target.value,
           })
         }
       >
         {!row.required && <option value="">{row.defaultLabel}</option>}
         {row.options.map((opt) => (
-          <option key={opt.id} value={opt.name}>
+          <option key={opt.id} value={opt.id}>
             {opt.name}
-            {opt.price > 0 ? " (+" + formatEUR(opt.price) + ")" : " (Included)"}
+            {opt.price > 0
+              ? " (+" + formatEUR(opt.price) + ")"
+              : " (" + freeLabel(opt) + ")"}
           </option>
         ))}
       </Select>

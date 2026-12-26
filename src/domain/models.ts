@@ -123,16 +123,17 @@ function requiredIds(car: Car): Set<string> {
 /** Option selection after switching from variant `from` to sibling `to`.
  *
  * Starts from `to`'s required preset, then carries the user's own choices on
- * `from` across by option name:
+ * `from` across by option key (variants of one model file share keys):
  *  - options that were locked on `from` (required or €0) aren't the user's
  *    choice, so they aren't carried; they'd add cost the user never picked;
- *  - a name that is locked on `to` is already on there;
- *  - a name `to` doesn't list (standard on a stronger variant) is dropped;
+ *  - a key that is locked on `to` (required, or "included" there) is
+ *    already on;
+ *  - a key `to` doesn't list ("unavailable" there) is dropped;
  *  - a grouped option replaces `to`'s required pick in that group;
- *  - a name bundled by a tier selected on `to` stays selected and is priced
+ *  - a key bundled by a tier selected on `to` stays selected and is priced
  *    by containedByMap / totalOptionsPrice like any bundled option, so it
  *    shows "Sisaldub" and isn't charged twice.
- * Duplicate names map by occurrence (2nd → 2nd, else the first). The result
+ * Names play no part, so two options sharing a name stay apart. The result
  * only holds ids of `to`'s options. */
 export function carryOverSelection(
   from: Car,
@@ -140,22 +141,17 @@ export function carryOverSelection(
   selectedIds: ReadonlySet<string>,
 ): Set<string> {
   const result = requiredIds(to);
-  const fromOptions = from.options || [];
   const toOptions = to.options || [];
-  fromOptions.forEach((option, index) => {
-    if (!selectedIds.has(option.id) || isStructurallyLocked(option)) return;
-    const occurrence = fromOptions
-      .slice(0, index)
-      .filter((o) => o.name === option.name).length;
-    const candidates = toOptions.filter((o) => o.name === option.name);
-    const target: CarOption | undefined =
-      candidates[occurrence] || candidates[0];
-    if (!target || isStructurallyLocked(target)) return;
+  const byKey = new Map(toOptions.map((o) => [o.key, o]));
+  for (const option of from.options || []) {
+    if (!selectedIds.has(option.id) || isStructurallyLocked(option)) continue;
+    const target: CarOption | undefined = byKey.get(option.key);
+    if (!target || isStructurallyLocked(target)) continue;
     if (target.group) {
       for (const o of toOptions) if (o.group === target.group) result.delete(o.id);
     }
     result.add(target.id);
-  });
+  }
   return result;
 }
 

@@ -1,7 +1,8 @@
 // npm run images:fetch [-- --force]
 //
 // Downloads every active car's `imageSources` URL into
-// public/images/cars/<carId>/<preset>.<ext>. Existing files are skipped
+// public/images/cars/<dir>/<preset>.<ext> (<dir> is the car id, or the model
+// id for images a model's variants share). Existing files are skipped
 // unless --force. Disabled cars are not fetched.
 //
 // The catalogue is TypeScript; Node reads it directly through type stripping
@@ -46,7 +47,7 @@ try {
   process.exit(2);
 }
 
-/** Public paths ("/images/cars/<carId>/<file>") of files already on disk. */
+/** Public paths ("/images/cars/<dir>/<file>") of files already on disk. */
 async function existingFiles() {
   const base = path.join(PUBLIC_DIR, files.CAR_IMAGE_DIR);
   const found = new Set();
@@ -92,7 +93,7 @@ async function download(job) {
   const check = files.checkImageResponse(bytes, res.headers.get("content-type"));
   if (!check.ok) return { error: check.reason };
 
-  const publicPath = files.localImagePath(job.carId, job.preset, check.ext);
+  const publicPath = files.localImagePath(job.dir, job.preset, check.ext);
   const target = diskPath(publicPath);
   const tmp = `${target}.tmp`;
   // Write-then-rename: an interrupted run never leaves a partial file that
@@ -120,11 +121,11 @@ const reportMismatch = (job, actualPath) => {
   const hint = files.mismatchHint(job, actualPath);
   if (hint === null) return;
   mismatched++;
-  console.log(`MISMATCH ${job.carId} ${job.preset}: ${hint}`);
+  console.log(`MISMATCH ${job.dir} ${job.preset}: ${hint}`);
 };
 
 for (const job of plan.skip) {
-  console.log(`SKIP ${job.carId} ${job.preset}`);
+  console.log(`SKIP ${job.dir} ${job.preset}`);
   reportMismatch(job, job.existingPath);
 }
 
@@ -133,13 +134,13 @@ for (const job of plan.download) {
   const result = await download(job);
   if (result.error) {
     failed++;
-    console.log(`FAIL ${job.carId} ${job.preset}: ${result.error}`);
+    console.log(`FAIL ${job.dir} ${job.preset}: ${result.error}`);
     continue;
   }
   downloaded++;
   const note = result.note ? ` [${result.note}]` : "";
   console.log(
-    `OK ${job.carId} ${job.preset} → ${result.publicPath} (${kb(result.size)})${note}`,
+    `OK ${job.dir} ${job.preset} → ${result.publicPath} (${kb(result.size)})${note}`,
   );
   reportMismatch(job, result.publicPath);
 }
