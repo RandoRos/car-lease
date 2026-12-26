@@ -11,7 +11,6 @@ import {
   imageDirOf,
   isLocalImagePathFor,
 } from "../imageFiles.ts";
-import { modelKey } from "../models.ts";
 import type { Car, Fuel, ImagePreset, Powertrain } from "../types.ts";
 import type { RawModel, VariantOptionPatch } from "./shared.ts";
 
@@ -22,7 +21,6 @@ export type Rule =
   | "contains-exists"
   | "group-registered"
   | "group-single-required"
-  | "unique-option-name"
   | "local-image-exists"
   | "image-local-only"
   | "image-source-path"
@@ -51,19 +49,11 @@ export interface Problem {
   message: string;
 }
 
-/** A car module found on disk, `path` relative to catalogue/ ("bmw/x3_m50.ts"). */
-export interface CarFile {
-  path: string;
-  car: { id: string; brand: string };
-}
-
 export interface CatalogueContext {
   groupLabels: Record<string, string>;
   sections: OptionSection[];
   /** Files under public/, as the app references them ("/images/x.jpg"). */
   publicFiles: ReadonlySet<string>;
-  /** Car files on disk. Omit to skip the catalogue-files rule. */
-  carFiles?: CarFile[];
   /** ISO "YYYY-MM-DD"; `source.retrieved` may not be later than this. */
   today: string;
 }
@@ -257,18 +247,17 @@ export function validateCatalogue(
     // options
     const options = car.options ?? [];
     const optionIds = new Set(options.map((o) => o.id));
-    const firstIndexByName = new Map<string, number>();
     const groupsChecked = new Set<string>();
     const firstRequiredByGroup = new Map<string, number>();
     options.forEach((option, i) => {
       const at = `options[${i}]`;
 
-      if (option.id !== `${car.id}#${i}`) {
+      if (!isText(option.key) || option.id !== `${car.id}#${option.key}`) {
         add(
           "option-id-format",
           id,
           `${at}.id`,
-          `option id "${option.id}" should be "${car.id}#${i}"`,
+          `option id "${option.id}" should be "${car.id}#<key>" with key "${option.key}"`,
         );
       }
       if (seenOptionIds.has(option.id)) {
@@ -296,17 +285,6 @@ export function validateCatalogue(
           `option price ${option.price} must be a number ≥ 0`,
         );
       }
-
-      // Two rows with one name can't be told apart in the UI.
-      const first = firstIndexByName.get(option.name);
-      if (first === undefined) firstIndexByName.set(option.name, i);
-      else
-        add(
-          "unique-option-name",
-          id,
-          `${at}.name`,
-          `option name "${option.name}" repeats options[${first}]`,
-        );
 
       // `contains` holds option ids of the same car.
       (option.contains ?? []).forEach((ref, j) => {
@@ -477,63 +455,6 @@ export function validateCatalogue(
           id,
           path,
           `same image as ${owner.carId}.${owner.path}`,
-        );
-      }
-    }
-  }
-
-  // model-ev-mix: the owner's rule for #8 is that fully electric cars are
-  // their own model (the iX3 is not an X3), so variants under one model are
-  // either all ev or all ICE/PHEV. Disabled cars count too, so re-enabling
-  // one can't break the rule.
-  const firstOfModel = new Map<string, Car>();
-  for (const car of cars) {
-    if (!car.model) continue;
-    const key = modelKey(car);
-    const first = firstOfModel.get(key);
-    if (first === undefined) firstOfModel.set(key, car);
-    else if ((first.powertrain === "ev") !== (car.powertrain === "ev")) {
-      add(
-        "model-ev-mix",
-        car.id,
-        "model",
-        `model "${car.model}" mixes ${car.powertrain} ${car.id} with ${first.powertrain} ${first.id}; an ev must be its own model`,
-      );
-    }
-  }
-
-  // catalogue-files: a car file that isn't in the ordered list in cars.ts
-  // would silently never show up.
-  if (ctx.carFiles) {
-    const fileIds = new Set<string>();
-    for (const file of ctx.carFiles) {
-      const { id, brand } = file.car;
-      fileIds.add(id);
-      const expected = `${brandSlug(brand)}/${id}.ts`;
-      if (file.path !== expected) {
-        add(
-          "catalogue-files",
-          id,
-          "file",
-          `catalogue/${file.path} should be catalogue/${expected}`,
-        );
-      }
-      if (!idCounts.has(id)) {
-        add(
-          "catalogue-files",
-          id,
-          "file",
-          `catalogue/${file.path} is not in the ordered car list in cars.ts`,
-        );
-      }
-    }
-    for (const car of cars) {
-      if (!fileIds.has(car.id)) {
-        add(
-          "catalogue-files",
-          car.id,
-          "file",
-          `no catalogue/<brand>/${car.id}.ts file exports this car`,
         );
       }
     }

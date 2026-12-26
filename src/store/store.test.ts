@@ -3,18 +3,13 @@ import { initialState, reducer, selectedOptions, type AppState } from "./store.t
 import { defaultCurrentCar } from "../domain/currentCar.ts";
 import { activeCars } from "../domain/cars.ts";
 import { effectiveInterestRate } from "../domain/rates.ts";
-import type { Car } from "../domain/types.ts";
-import type { RawCarOption } from "../domain/catalogue/shared.ts";
-
-// Two synthetic variants of one model, appended after the real catalogue so
-// activeCars[0] (the default car) is unchanged. The real X3 pair can't be
-// used: x3_30e is disabled.
-const variants = vi.hoisted(() => {
-  const make = (id: string, baseRate: number, options: RawCarOption[]): Car => ({
-    id,
-    brand: "Test Brand",
-    name: "Test X " + id,
-    model: "Test X",
+// Two synthetic variants of one model file, appended after the real catalogue
+// so activeCars[0] (the default car) is unchanged. The real X3 pair can't be
+// used: it is disabled. Built through expandModel like the catalogue.
+const variants = await vi.hoisted(async () => {
+  const { expandModel } = await import("../domain/catalogue/expand.ts");
+  const { defineModel } = await import("../domain/catalogue/shared.ts");
+  const numbers = {
     basePrice: 60000,
     discount: 0,
     powertrain: "ice",
@@ -22,30 +17,53 @@ const variants = vi.hoisted(() => {
     co2: 150,
     mass: 2200,
     powerKw: 200,
-    baseRate,
-    options: options.map((o, i) => ({ ...o, key: String(i), id: `${id}#${i}` })),
-  });
-  const low = make("test_x_low", 1.5, [
-    { name: "Metallic", price: 1000, group: "paint" },
-    { name: "Rims 21", price: 2000, group: "rims" },
-    { name: "Tow bar", price: 800 },
-    { name: "Mats", price: 0 },
-  ]);
-  const high = make("test_x_high", 2.5, [
-    { name: "Rims 21", price: 1800, group: "rims" },
-    { name: "Metallic", price: 1000, group: "paint" },
-    { name: "Tow bar", price: 900 },
-    { name: "Mats", price: 120 },
-    { name: "Dealer kit", price: 150, required: true },
-  ]);
+  } as const;
+  const [low, high] = expandModel(
+    defineModel({
+      id: "test_x",
+      brand: "Test Brand",
+      model: "Test X",
+      options: {
+        metallic: { name: "Metallic", price: 1000, group: "paint" },
+        rims21: { name: "Rims 21", price: 2000, group: "rims" },
+        towBar: { name: "Tow bar", price: 800 },
+        mats: { name: "Mats", price: 0 },
+        dealerKit: { name: "Dealer kit", price: 150, required: true },
+      },
+      variants: [
+        {
+          id: "test_x_low",
+          name: "Test X low",
+          ...numbers,
+          baseRate: 1.5,
+          options: { dealerKit: "unavailable" },
+        },
+        {
+          id: "test_x_high",
+          name: "Test X high",
+          ...numbers,
+          baseRate: 2.5,
+          options: {
+            rims21: { price: 1800 },
+            towBar: { price: 900 },
+            mats: { price: 120 },
+          },
+        },
+      ],
+    }),
+  );
   // Standalone car whose rims group lists one name twice (as X3 M50 does).
-  const twin: Car = {
-    ...make("test_twin", 1.5, [
-      { name: "Rims 21", price: 1260, group: "rims" },
-      { name: "Rims 21", price: 1779, group: "rims" },
-    ]),
-    model: undefined,
-  };
+  const [twin] = expandModel(
+    defineModel({
+      id: "test_twin",
+      brand: "Test Brand",
+      options: {
+        rims21: { name: "Rims 21", price: 1260, group: "rims" },
+        rims21Alt: { name: "Rims 21", price: 1779, group: "rims" },
+      },
+      variants: [{ id: "test_twin", name: "Test twin", ...numbers, baseRate: 1.5 }],
+    }),
+  );
   return { low, high, twin };
 });
 
@@ -149,15 +167,15 @@ describe("selectCar between sibling variants (#8)", () => {
 
   function onLowWithChoices(): AppState {
     let s = reducer(initialState(), { type: "selectCar", carId: low.id });
-    s = reducer(s, { type: "setGroupOption", group: "paint", optionId: low.options![0].id });
-    s = reducer(s, { type: "setGroupOption", group: "rims", optionId: low.options![1].id });
-    return reducer(s, { type: "toggleOption", optionId: low.options![2].id, checked: true });
+    s = reducer(s, { type: "setGroupOption", group: "paint", optionId: "test_x_low#metallic" });
+    s = reducer(s, { type: "setGroupOption", group: "rims", optionId: "test_x_low#rims21" });
+    return reducer(s, { type: "toggleOption", optionId: "test_x_low#towBar", checked: true });
   }
 
-  it("keeps same-named choices and adds the new variant's required options", () => {
+  it("keeps the user's choices by key and adds the new variant's required options", () => {
     const s = reducer(onLowWithChoices(), { type: "selectCar", carId: high.id });
     expect(s.selectedCarId).toBe(high.id);
-    expect(optionNames(s)).toEqual(["Rims 21", "Metallic", "Tow bar", "Dealer kit"]);
+    expect(optionNames(s)).toEqual(["Metallic", "Rims 21", "Tow bar", "Dealer kit"]);
   });
 
   it("doesn't carry an option that was €0 on the old variant", () => {

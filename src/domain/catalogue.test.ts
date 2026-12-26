@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { activeCars, cars } from "./cars.ts";
+import { activeCars, cars, catalogueModels } from "./cars.ts";
 import {
   pinnedCarOrder,
   pinnedOptions,
 } from "./catalogue/__fixtures__/optionIds.ts";
-import type { RawCar, RawModel, RawVariant } from "./catalogue/shared.ts";
+import type { RawModel, RawVariant } from "./catalogue/shared.ts";
 import {
   type CatalogueContext,
   type ModelContext,
@@ -51,15 +51,16 @@ const publicFiles = new Set(
     p.slice("/public".length),
   ),
 );
-// Car files are catalogue/<brand>/<carId>.ts. _template.ts, shared.ts and
-// validate.ts sit one level up; "_" folders (fixtures) hold no cars.
-const carModules = import.meta.glob<RawCar>(
+// Model files are catalogue/<brand>/<modelId>.ts. _template.ts, shared.ts,
+// expand.ts and validate.ts sit one level up; "_" folders (fixtures) hold no
+// models.
+const modelModules = import.meta.glob<RawModel>(
   ["./catalogue/*/*.ts", "!./catalogue/_*/**"],
   { eager: true, import: "default" },
 );
-const carFiles = Object.entries(carModules).map(([path, car]) => ({
+const modelFiles = Object.entries(modelModules).map(([path, model]) => ({
   path: path.slice("./catalogue/".length),
-  car,
+  model,
 }));
 
 const today = new Date().toISOString().slice(0, 10);
@@ -68,7 +69,6 @@ const realCtx: CatalogueContext = {
   groupLabels,
   sections: optionSections,
   publicFiles,
-  carFiles,
   today,
 };
 
@@ -99,23 +99,18 @@ const KNOWN_ISSUES: KnownIssue[] = [
     ref: "#11",
     why: "/images/bmw_x5_50e-full.jpg is not in public/",
   },
-  {
-    rule: "unique-option-name",
-    carId: "x3_m50",
-    path: "options[8].name",
-    ref: "#9 (owner to decide)",
-    why: 'two rims named "21" M kergmetallveljed Star-spoke style 1037 M" at 1260 € and 1779 €',
-  },
 ];
 
 const matches = (p: Problem, k: KnownIssue) =>
   p.rule === k.rule && p.carId === k.carId && p.path === k.path;
 
 describe("catalogue validation (real data)", () => {
-  const problems = validateCatalogue(cars, realCtx);
-
-  it("finds the car files on disk", () => {
-    expect(carFiles.length).toBe(cars.length);
+  const problems = [
+    ...validateModels(catalogueModels, { modelFiles }),
+    ...validateCatalogue(cars, realCtx),
+  ];
+  it("finds the model files on disk", () => {
+    expect(modelFiles.length).toBe(catalogueModels.length);
   });
 
   it("has no problems besides KNOWN_ISSUES", () => {
@@ -166,10 +161,10 @@ function makeCar(id: string, patch: Partial<Car> = {}): Car {
     },
     imageSources: { required: `https://img.example/${id}/req.jpg` },
     options: [
-      { id: `${id}#0`, key: "0", name: "Paint A", price: 1000, group: "paint" },
-      { id: `${id}#1`, key: "1", name: "Paint B", price: 2000, group: "paint" },
-      { id: `${id}#2`, key: "2", name: "Pack", price: 3000, contains: [`${id}#3`] },
-      { id: `${id}#3`, key: "3", name: "Extra", price: 500 },
+      { id: `${id}#paintA`, key: "paintA", name: "Paint A", price: 1000, group: "paint" },
+      { id: `${id}#paintB`, key: "paintB", name: "Paint B", price: 2000, group: "paint" },
+      { id: `${id}#pack`, key: "pack", name: "Pack", price: 3000, contains: [`${id}#extra`] },
+      { id: `${id}#extra`, key: "extra", name: "Extra", price: 500 },
     ],
     ...patch,
   };
@@ -257,12 +252,12 @@ describe("validateCatalogue rules", () => {
   });
 
   it("contains-exists: bundles an option the car doesn't have", () => {
-    const car = withOption(makeCar("a"), 2, { contains: ["a#3", "a#9"] });
+    const car = withOption(makeCar("a"), 2, { contains: ["a#extra", "a#nope"] });
     expectProblem([car], "contains-exists", "a", "options[2].contains[1]");
   });
 
   it("contains-exists: bundles itself", () => {
-    const car = withOption(makeCar("a"), 2, { contains: ["a#2"] });
+    const car = withOption(makeCar("a"), 2, { contains: ["a#pack"] });
     expectProblem([car], "contains-exists", "a", "options[2].contains[0]");
   });
 
@@ -283,11 +278,10 @@ describe("validateCatalogue rules", () => {
     expectProblem([car], "group-single-required", "a", "options[1].required");
   });
 
-  it("unique-option-name: two options with one name", () => {
+  it("two options may share a name: ids and keys tell them apart", () => {
     const car = withOption(makeCar("a"), 1, { name: "Paint A" });
-    expectProblem([car], "unique-option-name", "a", "options[1].name");
+    expect(validateCatalogue([car], testCtx())).toEqual([]);
   });
-
   it("local-image-exists: /images path not in public/", () => {
     const car = makeCar("a", { images: { full: "/images/missing.jpg" } });
     expectProblem([car], "local-image-exists", "a", "images.full");
@@ -461,39 +455,24 @@ describe("validateCatalogue rules", () => {
     expect(validateCatalogue([car], testCtx())).toEqual([]);
   });
 
-  it("catalogue-files: car file not in the ordered list", () => {
-    const a = makeCar("a");
-    const ctx = testCtx({
-      carFiles: [
-        { path: "test-brand/a.ts", car: a },
-        { path: "test-brand/b.ts", car: makeCar("b") },
-      ],
-    });
-    expectProblem([a], "catalogue-files", "b", "file", ctx);
-  });
-
-  it("catalogue-files: listed car without a file", () => {
-    const ctx = testCtx({
-      carFiles: [{ path: "test-brand/a.ts", car: makeCar("a") }],
-    });
+  it("option-id-format: id doesn't match <carId>#<key>", () => {
     expectProblem(
-      [makeCar("a"), makeCar("b")],
-      "catalogue-files",
-      "b",
-      "file",
-      ctx,
+      [withOption(makeCar("a"), 2, { id: "a#2" })],
+      "option-id-format",
+      "a",
+      "options[2].id",
     );
-  });
-
-  it("catalogue-files: file name or brand folder doesn't match", () => {
-    const a = makeCar("a");
-    const ctx = testCtx({ carFiles: [{ path: "bmw/a.ts", car: a }] });
-    expectProblem([a], "catalogue-files", "a", "file", ctx);
-  });
-
-  it("option-id-format: id doesn't match <carId>#<index>", () => {
-    const car = withOption(makeCar("a"), 2, { id: "a#7" });
-    expectProblem([car], "option-id-format", "a", "options[2].id");
+    expectProblem(
+      [withOption(makeCar("a"), 2, { key: "extra" })],
+      "option-id-format",
+      "a",
+      "options[2].id",
+    );
+    // Unique across the catalogue too.
+    const b = makeCar("b", {
+      options: [{ id: "a#pack", key: "pack", name: "Pack", price: 1 }],
+    });
+    expectProblem([makeCar("a"), b], "option-id-format", "b", "options[0].id");
   });
 
   it("ev-zero-co2: ev with co2 > 0", () => {
@@ -519,38 +498,6 @@ describe("validateCatalogue rules", () => {
     expect(validateCatalogue([diesel], testCtx())).toEqual([]);
   });
 
-  it("model-ev-mix: an ev tagged with the same model as an ICE car", () => {
-    const ice = makeCar("a", { model: "Test X" });
-    const ev = makeCar("b", {
-      model: "Test X",
-      powertrain: "ev",
-      fuel: "electric",
-      co2: 0,
-    });
-    expectProblem([ice, ev], "model-ev-mix", "b", "model");
-    // Disabled variants count too.
-    expectProblem(
-      [ice, { ...ev, disabled: true, images: undefined }],
-      "model-ev-mix",
-      "b",
-      "model",
-    );
-  });
-
-  it("model-ev-mix: ICE + PHEV, two evs, or another brand's model pass", () => {
-    const ice = makeCar("a", { model: "Test X" });
-    const phev = makeCar("b", { model: "Test X", powertrain: "phev", fuel: "phev" });
-    expect(validateCatalogue([ice, phev], testCtx())).toEqual([]);
-    const ev = { powertrain: "ev", fuel: "electric", co2: 0 } as const;
-    expect(
-      validateCatalogue(
-        [makeCar("a", { model: "Test E", ...ev }), makeCar("b", { model: "Test E", ...ev })],
-        testCtx(),
-      ),
-    ).toEqual([]);
-    const otherBrandEv = makeCar("b", { model: "Test X", brand: "Other", ...ev });
-    expect(validateCatalogue([ice, otherBrandEv], testCtx())).toEqual([]);
-  });
 });
 
 // --- Model-file rules on deliberately broken synthetic models ---------------

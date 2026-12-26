@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { activeCars } from "./cars.ts";
-import type { RawCarOption } from "./catalogue/shared.ts";
+import { expandModel } from "./catalogue/expand.ts";
+import { defineModel, type RawVariant } from "./catalogue/shared.ts";
 import {
   carryOverSelection,
   isSiblingVariant,
@@ -14,12 +15,12 @@ import {
 } from "./models.ts";
 import { formatEUR } from "./format.ts";
 import { containedByMap, totalOptionsPrice } from "./options.ts";
-import type { Car } from "./types.ts";
+import type { Car, CarOption } from "./types.ts";
 
-// Synthetic car with option ids stamped and `contains` names resolved to ids
-// the same way cars.ts does.
-function car(id: string, patch: Partial<Car> = {}, options: RawCarOption[] = []): Car {
-  const idOfName = (n: string) => `${id}#${options.findIndex((o) => o.name === n)}`;
+type TestOption = Omit<CarOption, "id" | "key"> & { key?: string };
+
+// Synthetic car for grouping tests; option keys default to the list index.
+function car(id: string, patch: Partial<Car> = {}, options: TestOption[] = []): Car {
   return {
     id,
     brand: "Brand",
@@ -32,12 +33,10 @@ function car(id: string, patch: Partial<Car> = {}, options: RawCarOption[] = [])
     mass: 2200,
     powerKw: 200,
     ...patch,
-    options: options.map((o, i) => ({
-      ...o,
-      key: String(i),
-      id: `${id}#${i}`,
-      ...(o.contains && { contains: o.contains.map(idOfName) }),
-    })),
+    options: options.map((o, i) => {
+      const key = o.key ?? String(i);
+      return { ...o, key, id: `${id}#${key}` };
+    }),
   };
 }
 
@@ -204,40 +203,105 @@ describe("shownVariant", () => {
 
 describe("carryOverSelection", () => {
   // `low` is the base engine, `high` the stronger one: some of low's paid
-  // options are standard (€0 or unlisted) on high, and high's dealer floor
-  // differs.
-  const low = car("low", { model: "Brand X" }, [
-    { name: "Metallic", price: 1000, group: "paint" },
-    { name: "Matt", price: 3000, group: "paint" },
-    { name: "Rims 19", price: 0, group: "rims" },
-    { name: "Rims 21", price: 2000, group: "rims" },
-    { name: "Tow bar", price: 800 },
-    { name: "Heated wheel", price: 300 },
-    { name: "Sport pack", price: 4000 },
-    { name: "Sunroof", price: 1500 },
-    { name: "Only on low", price: 200 },
-    { name: "Mats", price: 0 },
-    { name: "Dealer kit", price: 150, required: true },
-  ]);
-  const high = car("high", { model: "Brand X", basePrice: 80000 }, [
-    { name: "Metallic", price: 1000, group: "paint", required: true },
-    { name: "Individual", price: 2000, group: "paint" },
-    { name: "Rims 21", price: 2000, group: "rims" },
-    { name: "Rims 22", price: 2600, group: "rims" },
-    { name: "Tow bar", price: 900 },
-    { name: "Heated wheel", price: 0 },
-    { name: "Sport pack", price: 0, contains: ["Sunroof"] },
-    { name: "Sunroof", price: 1500 },
-    { name: "Mats", price: 120 },
-    { name: "Dealer kit", price: 150 },
-    { name: "Comfort pack", price: 2000, contains: ["Tow bar"] },
-  ]);
+  // options are standard ("included") or not offered on high, and high's
+  // dealer floor differs. Built the way the catalogue is: one model file,
+  // expanded.
+  const options = {
+    metallic: { name: "Metallic", price: 1000, group: "paint" },
+    matt: { name: "Matt", price: 3000, group: "paint" },
+    individual: { name: "Individual", price: 2000, group: "paint" },
+    rims19: { name: "Rims 19", price: 0, group: "rims" },
+    rims21: { name: "Rims 21", price: 2000, group: "rims" },
+    rims22: { name: "Rims 22", price: 2600, group: "rims" },
+    towBar: { name: "Tow bar", price: 800 },
+    heatedWheel: { name: "Heated wheel", price: 300 },
+    sportPack: { name: "Sport pack", price: 4000 },
+    sunroof: { name: "Sunroof", price: 1500 },
+    onlyOnLow: { name: "Only on low", price: 200 },
+    mats: { name: "Mats", price: 0 },
+    dealerKit: { name: "Dealer kit", price: 150, required: true },
+    comfortPack: { name: "Comfort pack", price: 2000 },
+  } as const;
+  type Key = keyof typeof options;
+  // A variant offering only `keys` (plus overrides) of the model.
+  const only = (
+    keys: Key[],
+    overrides: RawVariant<Key>["options"] = {},
+  ): RawVariant<Key>["options"] => ({
+    ...Object.fromEntries(
+      (Object.keys(options) as Key[])
+        .filter((k) => !keys.includes(k))
+        .map((k) => [k, "unavailable" as const]),
+    ),
+    ...overrides,
+  });
+  const variant = (id: string, opts: RawVariant<Key>["options"]) => ({
+    id,
+    name: "Brand X " + id,
+    basePrice: 50000,
+    discount: 0,
+    powertrain: "ice" as const,
+    fuel: "petrol" as const,
+    co2: 150,
+    mass: 2200,
+    powerKw: 200,
+    options: opts,
+  });
+  const [low, high, paintOnly, comfortFrom] = expandModel(
+    defineModel({
+      id: "brand_x",
+      brand: "Brand",
+      model: "Brand X",
+      // contains is set here: `as const` above would make it readonly.
+      options: {
+        ...options,
+        sportPack: { ...options.sportPack, contains: ["sunroof"] },
+        comfortPack: { ...options.comfortPack, contains: ["towBar"] },
+      },
+      variants: [
+        variant("low", {
+          individual: "unavailable",
+          rims22: "unavailable",
+          comfortPack: "unavailable",
+        }),
+        variant("high", {
+          metallic: "required",
+          matt: "unavailable",
+          rims19: "unavailable",
+          towBar: { price: 900 },
+          heatedWheel: "included",
+          sportPack: "included",
+          onlyOnLow: "unavailable",
+          mats: { price: 120 },
+          dealerKit: { required: false },
+        }),
+        variant("f", only(["individual"])),
+        variant("g", only(["towBar", "comfortPack"], { comfortPack: { price: 1800 } })),
+      ],
+    }),
+  );
   const sel = (c: Car, ...optionNames: string[]) =>
     new Set(optionNames.map((n) => idOf(c, n)));
 
-  it("carries same-named group and non-group choices", () => {
+  it("expands the two variants as the test expects", () => {
+    expect(names(high, new Set(high.options!.map((o) => o.id)))).toEqual([
+      "Metallic",
+      "Individual",
+      "Rims 21",
+      "Rims 22",
+      "Tow bar",
+      "Heated wheel",
+      "Sport pack",
+      "Sunroof",
+      "Mats",
+      "Dealer kit",
+      "Comfort pack",
+    ]);
+  });
+
+  it("carries the same key's group and non-group choices", () => {
     const result = carryOverSelection(low, high, sel(low, "Matt", "Rims 21", "Tow bar"));
-    // Matt doesn't exist on high, so paint stays on high's required Metallic.
+    // Matt is unavailable on high, so paint stays on high's required Metallic.
     expect(names(high, result)).toEqual([
       "Metallic",
       "Rims 21",
@@ -248,10 +312,7 @@ describe("carryOverSelection", () => {
   });
 
   it("replaces the target's required pick in a group with a carried choice", () => {
-    const from = car("f", { model: "Brand X" }, [
-      { name: "Individual", price: 2000, group: "paint" },
-    ]);
-    const result = carryOverSelection(from, high, sel(from, "Individual"));
+    const result = carryOverSelection(paintOnly, high, sel(paintOnly, "Individual"));
     expect(names(high, result).filter((n) => n === "Metallic" || n === "Individual")).toEqual([
       "Individual",
     ]);
@@ -277,8 +338,9 @@ describe("carryOverSelection", () => {
   });
 
   it("treats a choice that is locked on the new variant as already on", () => {
-    // Heated wheel and Sport pack are paid on low but €0 on high; Metallic is
-    // high's required paint. They stay on exactly once, at high's price.
+    // Heated wheel and Sport pack are paid on low but "included" on high;
+    // Metallic is high's required paint. They stay on exactly once, at
+    // high's price.
     const result = carryOverSelection(
       low,
       high,
@@ -289,7 +351,7 @@ describe("carryOverSelection", () => {
   });
 
   it("keeps a choice bundled by a locked tier on the new variant without charging it", () => {
-    // Sunroof is paid on low; high's €0 Sport pack contains it.
+    // Sunroof is paid on low; high's included Sport pack contains it.
     const result = carryOverSelection(low, high, sel(low, "Sunroof"));
     const chosen = picked(high, result);
     expect(containedByMap(chosen)[idOf(high, "Sunroof")]).toBe("Sport pack");
@@ -297,11 +359,11 @@ describe("carryOverSelection", () => {
   });
 
   it("keeps a choice bundled by a carried paid tier without charging it twice", () => {
-    const from = car("f", { model: "Brand X" }, [
-      { name: "Tow bar", price: 800 },
-      { name: "Comfort pack", price: 1800 },
-    ]);
-    const result = carryOverSelection(from, high, sel(from, "Tow bar", "Comfort pack"));
+    const result = carryOverSelection(
+      comfortFrom,
+      high,
+      sel(comfortFrom, "Tow bar", "Comfort pack"),
+    );
     const chosen = picked(high, result);
     expect(names(high, result)).toContain("Tow bar");
     expect(containedByMap(chosen)[idOf(high, "Tow bar")]).toBe("Comfort pack");
@@ -309,26 +371,37 @@ describe("carryOverSelection", () => {
     expect(totalOptionsPrice(chosen)).toBe(3000);
   });
 
-  it("drops a choice the new variant doesn't list (standard there)", () => {
+  it("drops a choice the new variant doesn't offer", () => {
     const result = carryOverSelection(low, high, sel(low, "Only on low"));
     expect(names(high, result)).toEqual(["Metallic", "Heated wheel", "Sport pack"]);
   });
 
-  it("maps duplicate names by occurrence, falling back to the first", () => {
-    const dup = car("dup", { model: "Brand X" }, [
-      { name: "Rims", price: 1000, group: "rims" },
-      { name: "Rims", price: 1500, group: "rims" },
+  it("matches by key: same name under another key isn't carried", () => {
+    const from = car("p", { model: "Brand X" }, [
+      { key: "rims21", name: "Rims", price: 1000, group: "rims" },
+      { key: "rims21Alt", name: "Rims", price: 1500, group: "rims" },
     ]);
-    const dup2 = car("dup2", { model: "Brand X" }, [
-      { name: "Rims", price: 1100, group: "rims" },
-      { name: "Rims", price: 1600, group: "rims" },
+    const to = car("q", { model: "Brand X" }, [
+      { key: "rims21", name: "Rims", price: 1100, group: "rims" },
+      { key: "rims21Alt", name: "Rims", price: 1600, group: "rims" },
     ]);
-    const single = car("single", { model: "Brand X" }, [
-      { name: "Rims", price: 1200, group: "rims" },
+    const single = car("r", { model: "Brand X" }, [
+      { key: "rims21", name: "Rims", price: 1200, group: "rims" },
     ]);
-    const second = new Set([idOf(dup, "Rims", 1)]);
-    expect([...carryOverSelection(dup, dup2, second)]).toEqual([idOf(dup2, "Rims", 1)]);
-    expect([...carryOverSelection(dup, single, second)]).toEqual([idOf(single, "Rims")]);
+    const alt = new Set(["p#rims21Alt"]);
+    expect([...carryOverSelection(from, to, alt)]).toEqual(["q#rims21Alt"]);
+    // No fallback to another key with the same name.
+    expect([...carryOverSelection(from, single, alt)]).toEqual([]);
+  });
+
+  it("matches by key: a renamed option under the same key is carried", () => {
+    const from = car("p", { model: "Brand X" }, [
+      { key: "towBar", name: "Tow bar", price: 800 },
+    ]);
+    const to = car("q", { model: "Brand X" }, [
+      { key: "towBar", name: "Haakeseade", price: 900 },
+    ]);
+    expect([...carryOverSelection(from, to, new Set(["p#towBar"]))]).toEqual(["q#towBar"]);
   });
 
   it("returns only ids of the new variant's options", () => {
