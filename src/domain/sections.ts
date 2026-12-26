@@ -5,12 +5,15 @@ export const groupLabels: Record<string, string> = {
   paint: "Värv",
   interior: "Interjöör",
   mbPackage: "Varustuspakett",
+  bmwPackage: "Varustuspakett",
   teslaVersion: "Versioon",
 };
 
 export const groupDefaultLabels: Record<string, string> = {
   paint: "Default (white)",
   mbPackage: "Advanced (standard)",
+  // M Sport is dealer-required (discount depends on it), so "none" never shows.
+  bmwPackage: "M Sport (standard)",
   teslaVersion: "Long Range RWD (standard)",
 };
 
@@ -35,7 +38,7 @@ export const optionSections: OptionSection[] = [
     id: "packages",
     label: "Paketid",
     sublabel: "Equipment bundles",
-    groups: ["mbPackage", "teslaVersion"],
+    groups: ["mbPackage", "bmwPackage", "teslaVersion"],
     match: (option) => /pakett|package/i.test(option.name),
   },
   {
