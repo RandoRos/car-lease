@@ -51,10 +51,11 @@ const car: RawCar = {
       description: "8Jx19, rehvid 245/45/19",
     },
     {
-      // 6870 is the total price (includes M Sport). Same group as M sportpakett,
-      // so picking it replaces that rather than stacking on its 3960.
+      // 7160 € incl. 24% VAT, from configure.bmw.ee (2026-12-26): total with
+      // M Sport Pro minus base and registration tax. It's the full package price
+      // (includes M Sport); same group as M sportpakett, so it replaces it.
       name: "M Sport Pro pakett",
-      price: 6870,
+      price: 7160,
       group: "bmwPackage",
       description:
         "M Sport pakett laiendatud varustusega (BMW.de: S033B, S03DP, S03M2, S04FM, S04GQ, S09TB)",

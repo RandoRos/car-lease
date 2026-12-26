@@ -37,10 +37,11 @@ const car: RawCar = {
       description: "8Jx19, rehvid 245/45/19",
     },
     {
-      // Shared with the i3 40 (same model). 6870 is the i3 40 offer's total
-      // (includes M Sport), assumed equal here until the owner has a 50 quote.
+      // 7160 € incl. 24% VAT, from configure.bmw.ee (2026-12-26): total with
+      // M Sport Pro minus base and registration tax. It's the full package price
+      // (includes M Sport); same group as M sportpakett, so it replaces it.
       name: "M Sport Pro pakett",
-      price: 6870,
+      price: 7160,
       group: "bmwPackage",
       description:
         "M Sport pakett laiendatud varustusega (BMW.de: S033B, S03DP, S03M2, S04FM, S04GQ, S09TB)",
