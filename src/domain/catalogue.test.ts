@@ -4,12 +4,14 @@ import {
   pinnedCarOrder,
   pinnedOptions,
 } from "./catalogue/__fixtures__/optionIds.ts";
-import type { RawCar } from "./catalogue/shared.ts";
+import type { RawCar, RawModel, RawVariant } from "./catalogue/shared.ts";
 import {
   type CatalogueContext,
+  type ModelContext,
   type Problem,
   type Rule,
   validateCatalogue,
+  validateModels,
 } from "./catalogue/validate.ts";
 import { groupLabels, optionSections } from "./sections.ts";
 import type { Car, CarOption } from "./types.ts";
@@ -548,5 +550,222 @@ describe("validateCatalogue rules", () => {
     ).toEqual([]);
     const otherBrandEv = makeCar("b", { model: "Test X", brand: "Other", ...ev });
     expect(validateCatalogue([ice, otherBrandEv], testCtx())).toEqual([]);
+  });
+});
+
+// --- Model-file rules on deliberately broken synthetic models ---------------
+
+function makeVariant(id: string, patch: Partial<RawVariant> = {}): RawVariant {
+  return {
+    id,
+    name: "Test X " + id,
+    basePrice: 50000,
+    discount: 1000,
+    powertrain: "ice",
+    fuel: "petrol",
+    co2: 150,
+    mass: 2200,
+    powerKw: 200,
+    ...patch,
+  };
+}
+
+function makeModel(id: string, patch: Partial<RawModel> = {}): RawModel {
+  return {
+    id,
+    brand: "Test Brand",
+    model: "Test " + id,
+    options: {
+      paintA: { name: "Paint A", price: 1000, group: "paint" },
+      pack: { name: "Pack", price: 3000, contains: ["extra"] },
+      extra: { name: "Extra", price: 500 },
+    },
+    variants: [makeVariant(id + "_1"), makeVariant(id + "_2")],
+    ...patch,
+  };
+}
+
+function expectModelProblem(
+  models: RawModel[],
+  rule: Rule,
+  modelId: string,
+  path: string,
+  ctx: ModelContext = {},
+) {
+  expect(validateModels(models, ctx)).toContainEqual(
+    expect.objectContaining({ rule, carId: modelId, path }),
+  );
+}
+
+const withOverrides = (
+  model: RawModel,
+  index: number,
+  options: RawVariant["options"],
+): RawModel => ({
+  ...model,
+  variants: model.variants.map((v, i) => (i === index ? { ...v, options } : v)),
+});
+
+describe("validateModels rules", () => {
+  it("passes a valid synthetic model list", () => {
+    const ok = withOverrides(makeModel("m"), 1, {
+      paintA: "required",
+      pack: { price: 2000, recommended: true, description: "Variant text" },
+      extra: "included",
+    });
+    expect(validateModels([ok, makeModel("n")])).toEqual([]);
+  });
+
+  it("model-shape: bad id, no brand, no variants, 2+ variants without model", () => {
+    expectModelProblem([makeModel("Bad-Id")], "model-shape", "Bad-Id", "id");
+    expectModelProblem([makeModel("m", { brand: "" })], "model-shape", "m", "brand");
+    expectModelProblem([makeModel("m", { variants: [] })], "model-shape", "m", "variants");
+    expectModelProblem(
+      [makeModel("m", { model: undefined })],
+      "model-shape",
+      "m",
+      "model",
+    );
+    // A single-variant model may leave model unset.
+    expect(
+      validateModels([makeModel("m", { model: undefined, variants: [makeVariant("m_1")] })]),
+    ).toEqual([]);
+  });
+
+  it("unique-model-id: two models with one id, or a model id that is another model's car id", () => {
+    expectModelProblem([makeModel("m"), makeModel("m", { model: "Other" })], "unique-model-id", "m", "id");
+    const clash = makeModel("n", { variants: [makeVariant("m"), makeVariant("n_2")] });
+    expectModelProblem([makeModel("m"), clash], "unique-model-id", "m", "id");
+    // A model id equal to its own variant's id is fine.
+    const own = makeModel("solo", { model: undefined, variants: [makeVariant("solo")] });
+    expect(validateModels([own])).toEqual([]);
+  });
+
+  it("unique-model-name: one brand + model in two files", () => {
+    expectModelProblem(
+      [makeModel("m"), makeModel("n", { model: "Test m" })],
+      "unique-model-name",
+      "n",
+      "model",
+    );
+    const otherBrand = makeModel("n", { model: "Test m", brand: "Other" });
+    expect(validateModels([makeModel("m"), otherBrand])).toEqual([]);
+  });
+
+  it("option-key-format: integer-like, capitalised or non-ASCII keys", () => {
+    for (const key of ["7", "Paint", "rims_21", "värv"]) {
+      const model = makeModel("m", {
+        options: { ...makeModel("m").options, [key]: { name: "X " + key, price: 1 } },
+      });
+      expectModelProblem([model], "option-key-format", "m", `options.${key}`);
+    }
+  });
+
+  it("contains-exists: unknown key or itself", () => {
+    const options = makeModel("m").options!;
+    expectModelProblem(
+      [makeModel("m", { options: { ...options, pack: { name: "Pack", price: 1, contains: ["extra", "nope"] } } })],
+      "contains-exists",
+      "m",
+      "options.pack.contains[1]",
+    );
+    expectModelProblem(
+      [makeModel("m", { options: { ...options, pack: { name: "Pack", price: 1, contains: ["pack"] } } })],
+      "contains-exists",
+      "m",
+      "options.pack.contains[0]",
+    );
+  });
+
+  it("override-key-exists: a variant overrides a key the model doesn't have", () => {
+    expectModelProblem(
+      [withOverrides(makeModel("m"), 1, { rims19: "unavailable" })],
+      "override-key-exists",
+      "m",
+      "variants[1].options.rims19",
+    );
+  });
+
+  it("override-format: unknown string, non-patchable field, negative price, non-boolean flag", () => {
+    const m = makeModel("m");
+    expectModelProblem(
+      [withOverrides(m, 0, { extra: "optional" as "required" })],
+      "override-format",
+      "m",
+      "variants[0].options.extra",
+    );
+    expectModelProblem(
+      [withOverrides(m, 0, { extra: { name: "Renamed" } as never })],
+      "override-format",
+      "m",
+      "variants[0].options.extra.name",
+    );
+    expectModelProblem(
+      [withOverrides(m, 0, { extra: { price: -1 } })],
+      "override-format",
+      "m",
+      "variants[0].options.extra.price",
+    );
+    expectModelProblem(
+      [withOverrides(m, 0, { extra: { required: "yes" as never } })],
+      "override-format",
+      "m",
+      "variants[0].options.extra.required",
+    );
+  });
+
+  it("override-conflict: included with required or a price", () => {
+    const m = makeModel("m");
+    for (const extra of [
+      { included: true, required: true },
+      { included: true, price: 0 },
+    ]) {
+      expectModelProblem(
+        [withOverrides(m, 1, { extra })],
+        "override-conflict",
+        "m",
+        "variants[1].options.extra",
+      );
+    }
+    // "required" on an option the model already requires is allowed.
+    const req = makeModel("m", {
+      options: { ...m.options, extra: { name: "Extra", price: 500, required: true } },
+    });
+    expect(validateModels([withOverrides(req, 0, { extra: "required" })])).toEqual([]);
+  });
+
+  it("model-ev-mix: an ev variant in a model with ICE variants, disabled ones too", () => {
+    const ev = { powertrain: "ev", fuel: "electric", co2: 0 } as const;
+    expectModelProblem(
+      [makeModel("m", { variants: [makeVariant("a"), makeVariant("b", { ...ev, disabled: true })] })],
+      "model-ev-mix",
+      "m",
+      "variants[1].powertrain",
+    );
+    const phev = makeVariant("b", { powertrain: "phev", fuel: "phev" });
+    expect(validateModels([makeModel("m", { variants: [makeVariant("a"), phev] })])).toEqual([]);
+    expect(
+      validateModels([makeModel("m", { variants: [makeVariant("a", ev), makeVariant("b", ev)] })]),
+    ).toEqual([]);
+  });
+
+  it("catalogue-files: model file not in the ordered list, listed model without a file, wrong path", () => {
+    const m = makeModel("m");
+    const n = makeModel("n");
+    expectModelProblem([m], "catalogue-files", "n", "file", {
+      modelFiles: [
+        { path: "test-brand/m.ts", model: m },
+        { path: "test-brand/n.ts", model: n },
+      ],
+    });
+    expectModelProblem([m, n], "catalogue-files", "n", "file", {
+      modelFiles: [{ path: "test-brand/m.ts", model: m }],
+    });
+    expectModelProblem([m], "catalogue-files", "m", "file", {
+      modelFiles: [{ path: "bmw/m.ts", model: m }],
+    });
+    expect(
+      validateModels([m], { modelFiles: [{ path: "test-brand/m.ts", model: m }] }),
+    ).toEqual([]);
   });
 });
