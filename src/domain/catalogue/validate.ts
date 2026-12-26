@@ -6,6 +6,7 @@ import {
   CAR_IMAGE_DIR,
   IMAGE_EXTS,
   IMAGE_PRESETS,
+  imageDirOf,
   isLocalImagePathFor,
 } from "../imageFiles.ts";
 import { modelKey } from "../models.ts";
@@ -124,7 +125,10 @@ export function validateCatalogue(
 
   const sectionGroups = new Set(ctx.sections.flatMap((s) => s.groups ?? []));
   // url → the first car that uses it, for image-unique-across-cars.
-  const imageOwner = new Map<string, { carId: string; path: string }>();
+  const imageOwner = new Map<
+    string,
+    { carId: string; dir: string; path: string }
+  >();
   const seenOptionIds = new Set<string>();
 
   for (const car of cars) {
@@ -344,6 +348,7 @@ export function validateCatalogue(
     });
 
     // images
+    const dir = imageDirOf({ id, imageDir: car.imageDir });
     const carUrls = new Map<string, string>(); // url → first path in this car
     for (const preset of PRESETS) {
       const src = car.images?.[preset];
@@ -370,7 +375,7 @@ export function validateCatalogue(
       const src = car.imageSources?.[preset];
       const img = car.images?.[preset];
       const path = `images.${preset}`;
-      const expected = `${CAR_IMAGE_DIR}/${id}/${preset}.<${IMAGE_EXTS.join("|")}>`;
+      const expected = `${CAR_IMAGE_DIR}/${dir}/${preset}.<${IMAGE_EXTS.join("|")}>`;
       if (src === undefined || src === "") {
         if (img?.startsWith(CAR_IMAGE_DIR + "/")) {
           add(
@@ -390,7 +395,7 @@ export function validateCatalogue(
             `imageSources.${preset} is set but images.${preset} is not; run npm run images:fetch and set it to ${expected}`,
           );
         }
-      } else if (!isLocalImagePathFor(img, id, preset)) {
+      } else if (!isLocalImagePathFor(img, dir, preset)) {
         add(
           "image-source-path",
           id,
@@ -449,11 +454,12 @@ export function validateCatalogue(
     }
 
     // image-unique-across-cars: the same car may reuse an image across
-    // presets; two different cars sharing one is a copy-paste leftover.
+    // presets, and variants share their model's images (one imageDir); two
+    // other cars sharing one is a copy-paste leftover.
     for (const [url, path] of carUrls) {
       const owner = imageOwner.get(url);
-      if (owner === undefined) imageOwner.set(url, { carId: id, path });
-      else if (owner.carId !== id) {
+      if (owner === undefined) imageOwner.set(url, { carId: id, dir, path });
+      else if (owner.dir !== dir) {
         add(
           "image-unique-across-cars",
           id,

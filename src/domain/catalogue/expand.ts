@@ -7,11 +7,13 @@ import type {
   RawVariant,
   VariantOverride,
 } from "./shared.ts";
+
 /** Option id for a model option key on one car. Every key list that ends up
  * on a CarOption (today `contains`) resolves through here. */
 export function keyToId(carId: string, key: string): string {
   return carId + "#" + key;
 }
+
 // Inherited one by one. kasko/kaskoOffers and images/imageSources are pairs
 // and handled below.
 const SINGLE_FIELDS = [
@@ -21,10 +23,13 @@ const SINGLE_FIELDS = [
   "cropAnchor",
   "source",
 ] as const;
+
 type Writable = Record<string, unknown>;
+
 function setDefined(target: Writable, key: string, value: unknown): void {
   if (value !== undefined) target[key] = value;
 }
+
 function expandOption(
   carId: string,
   key: string,
@@ -32,7 +37,12 @@ function expandOption(
   override: VariantOverride | undefined,
   unavailable: ReadonlySet<string>,
 ): CarOption {
-  const out: CarOption = { id: keyToId(carId, key), key, name: option.name, price: option.price };
+  const out: CarOption = {
+    id: keyToId(carId, key),
+    key,
+    name: option.name,
+    price: option.price,
+  };
   const w = out as unknown as Writable;
   setDefined(w, "code", option.code);
   setDefined(w, "group", option.group);
@@ -68,6 +78,7 @@ function expandOption(
   }
   return out;
 }
+
 function expandVariant(model: RawModel, variant: RawVariant): Car {
   const car: Car = {
     id: variant.id,
@@ -126,6 +137,7 @@ function expandVariant(model: RawModel, variant: RawVariant): Car {
   }
   return car;
 }
+
 /** One Car per variant, in `variants[]` order. */
 export function expandModel(model: RawModel): Car[] {
   return model.variants.map((variant) => expandVariant(model, variant));

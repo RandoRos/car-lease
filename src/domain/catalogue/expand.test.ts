@@ -4,6 +4,7 @@ import { presets } from "../presets.ts";
 import type { Car } from "../types.ts";
 import { expandModel, keyToId } from "./expand.ts";
 import { defineModel, type RawVariant } from "./shared.ts";
+
 const variant = (
   id: string,
   patch: Partial<RawVariant<"paint" | "pack" | "extra" | "rims" | "seats">> = {},
@@ -19,6 +20,7 @@ const variant = (
   powerKw: 200,
   ...patch,
 });
+
 // Built through defineModel so the option keys stay a literal union and the
 // spreads below keep compile-time key checking.
 const baseModel = defineModel({
@@ -40,8 +42,10 @@ const baseModel = defineModel({
   },
   variants: [],
 });
+
 const optionOf = (car: Car, key: string) =>
   car.options!.find((o) => o.key === key);
+
 describe("expandModel", () => {
   it("emits one Car per variant in variants[] order with key-based ids", () => {
     const cars = expandModel(
@@ -58,6 +62,7 @@ describe("expandModel", () => {
     ]);
     expect(keyToId("b", "pack")).toBe("b#pack");
   });
+
   it("copies the model option as written when there is no override", () => {
     const [car] = expandModel(defineModel({ ...baseModel, variants: [variant("a")] }));
     expect(optionOf(car, "pack")).toEqual({
@@ -78,6 +83,7 @@ describe("expandModel", () => {
       recommended: true,
     });
   });
+
   it('"required" makes the option dealer-required', () => {
     const [car] = expandModel(
       defineModel({ ...baseModel, variants: [variant("a", { options: { extra: "required" } })] }),
@@ -90,6 +96,7 @@ describe("expandModel", () => {
       required: true,
     });
   });
+
   it('"included" is price 0, standard and not required', () => {
     const [car] = expandModel(
       defineModel({
@@ -107,6 +114,7 @@ describe("expandModel", () => {
     });
     expect(optionOf(car, "pack")).toMatchObject({ price: 0, standard: true });
   });
+
   it('"included" options are on in every preset and activePreset still matches', () => {
     const [car] = expandModel(
       defineModel({ ...baseModel, variants: [variant("a", { options: { seats: "included" } })] }),
@@ -117,6 +125,7 @@ describe("expandModel", () => {
       expect(activePreset(car, new Set(chosen.map((o) => o.id)), presets)).toBe(p.id);
     }
   });
+
   it('"unavailable" removes the option and its contains entries', () => {
     const [car] = expandModel(
       defineModel({ ...baseModel, variants: [variant("a", { options: { extra: "unavailable" } })] }),
@@ -125,6 +134,7 @@ describe("expandModel", () => {
     expect(car.options!.map((o) => o.key)).toEqual(["paint", "pack", "rims", "seats"]);
     expect(optionOf(car, "pack")!.contains).toEqual(["a#seats"]);
   });
+
   it("a patch replaces each defined field and nothing else", () => {
     const [car] = expandModel(
       defineModel({
@@ -163,6 +173,7 @@ describe("expandModel", () => {
       required: true,
     });
   });
+
   it("keeps declaration order, not variant override order", () => {
     const [car] = expandModel(
       defineModel({
@@ -172,6 +183,7 @@ describe("expandModel", () => {
     );
     expect(car.options!.map((o) => o.key)).toEqual(["paint", "pack", "extra", "rims", "seats"]);
   });
+
   it("omits model when unset and options when the model has none", () => {
     const [car] = expandModel(
       defineModel({ id: "solo", brand: "Test", variants: [variant("solo")] }),
@@ -180,6 +192,7 @@ describe("expandModel", () => {
     expect("options" in car).toBe(false);
     expect("disabled" in car).toBe(false);
   });
+
   it("copies disabled from the variant", () => {
     const [car] = expandModel(
       defineModel({ ...baseModel, variants: [variant("a", { disabled: true })] }),
@@ -187,6 +200,7 @@ describe("expandModel", () => {
     expect(car.disabled).toBe(true);
   });
 });
+
 describe("expandModel: model-level defaults", () => {
   const source = { url: "https://x.example/m", retrieved: "2026-01-01" };
   const shared = {
@@ -201,6 +215,7 @@ describe("expandModel: model-level defaults", () => {
     const [car] = expandModel(defineModel({ ...shared, variants: [variant("a")] }));
     expect(car).toMatchObject({ baseRate: 1.99, mtpl: 150, cropWidth: 120, cropAnchor: "center", source });
   });
+
   it("a variant value replaces the model value wholesale, 0 included", () => {
     const own = { url: "https://x.example/a", retrieved: "2026-02-02" };
     const [car] = expandModel(
@@ -208,6 +223,7 @@ describe("expandModel: model-level defaults", () => {
     );
     expect(car).toMatchObject({ baseRate: 2.5, mtpl: 0, source: own, cropWidth: 120 });
   });
+
   it("kasko and kaskoOffers come from one place", () => {
     const model = { ...shared, kaskoOffers: [80, 100] };
     const [inherits, ownKasko, ownOffers] = expandModel(
@@ -223,6 +239,7 @@ describe("expandModel: model-level defaults", () => {
     expect(ownKasko.kaskoOffers).toBeUndefined();
     expect(ownOffers.kaskoOffers).toEqual([60]);
   });
+
   it("model images give every variant imageDir = model id", () => {
     const images = { required: "/images/cars/test_x/required.webp" };
     const imageSources = { required: "https://img.example/x.jpg" };
@@ -231,6 +248,7 @@ describe("expandModel: model-level defaults", () => {
     );
     expect(a).toMatchObject({ images, imageSources, imageDir: "test_x" });
   });
+
   it("images and imageSources come from the variant as a pair, without imageDir", () => {
     const own = { required: "https://img.example/a.jpg" };
     const [a] = expandModel(
@@ -245,11 +263,13 @@ describe("expandModel: model-level defaults", () => {
     expect(a.images).toBeUndefined();
     expect(a.imageDir).toBeUndefined();
   });
+
   it("no images anywhere: no imageDir", () => {
     const [a] = expandModel(defineModel({ ...shared, variants: [variant("a")] }));
     expect("imageDir" in a).toBe(false);
   });
 });
+
 describe("defineModel types", () => {
   it("rejects unknown keys in overrides and contains at compile time", () => {
     defineModel({

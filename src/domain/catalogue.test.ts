@@ -324,6 +324,27 @@ describe("validateCatalogue rules", () => {
     expect(validateCatalogue([car], testCtx())).toEqual([]);
   });
 
+  it("image rules: variants sharing model images use the model folder", () => {
+    // What expandModel emits for two variants inheriting the model's images.
+    const images = { required: "/images/cars/m/required.webp" };
+    const imageSources = { required: "https://img.example/m/req.jpg" };
+    const v1 = makeCar("a", { images, imageSources, imageDir: "m" });
+    const v2 = makeCar("b", { images, imageSources, imageDir: "m" });
+    const ctx = testCtx({ publicFiles: new Set(["/images/cars/m/required.webp"]) });
+    expect(validateCatalogue([v1, v2], ctx)).toEqual([]);
+    // Without imageDir the same path is another car's folder.
+    expectProblem(
+      [makeCar("a", { images, imageSources })],
+      "image-source-path",
+      "a",
+      "images.required",
+      ctx,
+    );
+    // A third car outside the model reusing the image is still flagged.
+    const c = makeCar("c", { images, imageSources, imageDir: "c" });
+    expectProblem([v1, c], "image-unique-across-cars", "c", "images.required", ctx);
+  });
+
   it("image-local-only: images.* is a remote URL", () => {
     for (const url of [
       "https://cdn.example/a.jpg",
