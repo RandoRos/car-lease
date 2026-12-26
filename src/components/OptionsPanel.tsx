@@ -54,7 +54,7 @@ function OptionRowView({
   containedBy: Record<string, string>;
 }) {
   const { dispatch } = useStore();
-  const isContained = option.name in containedBy;
+  const isContained = option.id in containedBy;
   const isLocked = !!option.required || option.price === 0 || isContained;
   const isSelected = selectedIds.has(option.id) || isContained;
 
@@ -69,7 +69,7 @@ function OptionRowView({
   if (isContained) {
     badgeRight = (
       <Badge tone="green" size="xs" className="normal-case">
-        Sisaldub: {containedBy[option.name]}
+        Sisaldub: {containedBy[option.id]}
       </Badge>
     );
   } else if (option.price > 0) {

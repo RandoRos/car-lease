@@ -66,7 +66,7 @@ describe("leaseBreakdown", () => {
 
 describe("options pricing + bundling", () => {
   const opts: CarOption[] = [
-    { id: "c#0", key: "0", name: "Tier", price: 3000, contains: ["Heated seats"] },
+    { id: "c#0", key: "0", name: "Tier", price: 3000, contains: ["c#1"] },
     { id: "c#1", key: "1", name: "Heated seats", price: 800 },
     { id: "c#2", key: "2", name: "Tow bar", price: 1200 },
   ];

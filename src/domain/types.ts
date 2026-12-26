@@ -23,7 +23,8 @@ export interface CarOption {
   /** Standard on this variant (a model option the variant marks
    * "included"): price 0, so it is locked on, and labelled "Standard". */
   standard?: true;
-  /** Names of options bundled into this tier; they don't double-charge. */
+  /** Ids of this car's options bundled into this tier; they don't
+   * double-charge. Ids, not names: names may repeat within a car. */
   contains?: string[];
   description?: string;
   /** Explicit section override (rarely needed). */

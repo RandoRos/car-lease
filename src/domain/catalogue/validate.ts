@@ -240,7 +240,7 @@ export function validateCatalogue(
 
     // options
     const options = car.options ?? [];
-    const names = new Set(options.map((o) => o.name));
+    const optionIds = new Set(options.map((o) => o.id));
     const firstIndexByName = new Map<string, number>();
     const groupsChecked = new Set<string>();
     const firstRequiredByGroup = new Map<string, number>();
@@ -281,8 +281,7 @@ export function validateCatalogue(
         );
       }
 
-      // `contains` and the "Sisaldub" pill match by name, so a duplicate name
-      // makes those lookups ambiguous.
+      // Two rows with one name can't be told apart in the UI.
       const first = firstIndexByName.get(option.name);
       if (first === undefined) firstIndexByName.set(option.name, i);
       else
@@ -293,20 +292,21 @@ export function validateCatalogue(
           `option name "${option.name}" repeats options[${first}]`,
         );
 
-      (option.contains ?? []).forEach((name, j) => {
-        if (name === option.name) {
+      // `contains` holds option ids of the same car.
+      (option.contains ?? []).forEach((ref, j) => {
+        if (ref === option.id) {
           add(
             "contains-exists",
             id,
             `${at}.contains[${j}]`,
             `"${option.name}" contains itself`,
           );
-        } else if (!names.has(name)) {
+        } else if (!optionIds.has(ref)) {
           add(
             "contains-exists",
             id,
             `${at}.contains[${j}]`,
-            `"${name}" is not an option of ${id}`,
+            `"${ref}" is not an option id of ${id}`,
           );
         }
       });

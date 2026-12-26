@@ -29,21 +29,21 @@ export function optionsForPreset(car: Car, preset: Preset): CarOption[] {
 export function optionsPriceFor(car: Car, preset: Preset): number {
   const chosen = optionsForPreset(car, preset);
   const contained = new Set<string>();
-  for (const o of chosen) for (const n of o.contains || []) contained.add(n);
+  for (const o of chosen) for (const id of o.contains || []) contained.add(id);
   return chosen.reduce(
-    (sum, o) => (contained.has(o.name) ? sum : sum + o.price),
+    (sum, o) => (contained.has(o.id) ? sum : sum + o.price),
     0,
   );
 }
 
-// Map of option name -> the selected tier that bundles it.
+// Map of option id -> name of the selected tier that bundles it.
 export function containedByMap(
   selectedOptions: CarOption[],
 ): Record<string, string> {
   const map: Record<string, string> = {};
   for (const option of selectedOptions) {
-    for (const name of option.contains || []) {
-      if (!(name in map)) map[name] = option.name;
+    for (const id of option.contains || []) {
+      if (!(id in map)) map[id] = option.name;
     }
   }
   return map;
@@ -54,7 +54,7 @@ export function containedByMap(
 export function totalOptionsPrice(selectedOptions: CarOption[]): number {
   const containedBy = containedByMap(selectedOptions);
   return selectedOptions.reduce(
-    (sum, option) => (option.name in containedBy ? sum : sum + option.price),
+    (sum, option) => (option.id in containedBy ? sum : sum + option.price),
     0,
   );
 }

@@ -166,7 +166,7 @@ function makeCar(id: string, patch: Partial<Car> = {}): Car {
     options: [
       { id: `${id}#0`, key: "0", name: "Paint A", price: 1000, group: "paint" },
       { id: `${id}#1`, key: "1", name: "Paint B", price: 2000, group: "paint" },
-      { id: `${id}#2`, key: "2", name: "Pack", price: 3000, contains: ["Extra"] },
+      { id: `${id}#2`, key: "2", name: "Pack", price: 3000, contains: [`${id}#3`] },
       { id: `${id}#3`, key: "3", name: "Extra", price: 500 },
     ],
     ...patch,
@@ -255,12 +255,12 @@ describe("validateCatalogue rules", () => {
   });
 
   it("contains-exists: bundles an option the car doesn't have", () => {
-    const car = withOption(makeCar("a"), 2, { contains: ["Extra", "Nope"] });
+    const car = withOption(makeCar("a"), 2, { contains: ["a#3", "a#9"] });
     expectProblem([car], "contains-exists", "a", "options[2].contains[1]");
   });
 
   it("contains-exists: bundles itself", () => {
-    const car = withOption(makeCar("a"), 2, { contains: ["Pack"] });
+    const car = withOption(makeCar("a"), 2, { contains: ["a#2"] });
     expectProblem([car], "contains-exists", "a", "options[2].contains[0]");
   });
 

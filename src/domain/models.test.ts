@@ -16,8 +16,10 @@ import { formatEUR } from "./format.ts";
 import { containedByMap, totalOptionsPrice } from "./options.ts";
 import type { Car } from "./types.ts";
 
-// Synthetic car with option ids stamped the same way cars.ts does.
+// Synthetic car with option ids stamped and `contains` names resolved to ids
+// the same way cars.ts does.
 function car(id: string, patch: Partial<Car> = {}, options: RawCarOption[] = []): Car {
+  const idOfName = (n: string) => `${id}#${options.findIndex((o) => o.name === n)}`;
   return {
     id,
     brand: "Brand",
@@ -30,7 +32,12 @@ function car(id: string, patch: Partial<Car> = {}, options: RawCarOption[] = [])
     mass: 2200,
     powerKw: 200,
     ...patch,
-    options: options.map((o, i) => ({ ...o, key: String(i), id: `${id}#${i}` })),
+    options: options.map((o, i) => ({
+      ...o,
+      key: String(i),
+      id: `${id}#${i}`,
+      ...(o.contains && { contains: o.contains.map(idOfName) }),
+    })),
   };
 }
 
@@ -285,7 +292,7 @@ describe("carryOverSelection", () => {
     // Sunroof is paid on low; high's €0 Sport pack contains it.
     const result = carryOverSelection(low, high, sel(low, "Sunroof"));
     const chosen = picked(high, result);
-    expect(containedByMap(chosen)["Sunroof"]).toBe("Sport pack");
+    expect(containedByMap(chosen)[idOf(high, "Sunroof")]).toBe("Sport pack");
     expect(totalOptionsPrice(chosen)).toBe(1000); // Metallic only
   });
 
@@ -297,7 +304,7 @@ describe("carryOverSelection", () => {
     const result = carryOverSelection(from, high, sel(from, "Tow bar", "Comfort pack"));
     const chosen = picked(high, result);
     expect(names(high, result)).toContain("Tow bar");
-    expect(containedByMap(chosen)["Tow bar"]).toBe("Comfort pack");
+    expect(containedByMap(chosen)[idOf(high, "Tow bar")]).toBe("Comfort pack");
     // Metallic 1000 + Comfort pack 2000; Tow bar (900) is not charged.
     expect(totalOptionsPrice(chosen)).toBe(3000);
   });

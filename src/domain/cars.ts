@@ -42,6 +42,16 @@ for (const car of carsData) {
     (option as CarOption).key = String(index);
     (option as CarOption).id = car.id + "#" + index;
   });
+  // Car files still list `contains` by name; CarOption holds ids. An unknown
+  // name is kept as is, so contains-exists reports it.
+  const idByName = new Map<string, string>();
+  for (const option of car.options as CarOption[]) {
+    if (!idByName.has(option.name)) idByName.set(option.name, option.id);
+  }
+  for (const option of car.options) {
+    if (option.contains)
+      option.contains = option.contains.map((n) => idByName.get(n) ?? n);
+  }
 }
 
 export const cars: Car[] = carsData as Car[];
