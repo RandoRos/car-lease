@@ -23,8 +23,10 @@ describe("pinned catalogue order and option ids", () => {
     );
   });
 
-  it("keeps x3_m50 as the default (first active) car", () => {
-    expect(activeCars[0].id).toBe("x3_m50");
+  // The owner picked the iX3 40 as the default on #35 after #34 disabled the
+  // X3. It is already the first active car, so no model moved for it.
+  it("keeps ix3_40 as the default (first active) car", () => {
+    expect(activeCars[0].id).toBe("ix3_40");
   });
 
   // Appended options are fine; every pinned id must still name the same option.

@@ -16,8 +16,9 @@ import tesla_model_y from "./catalogue/tesla/tesla_model_y.ts";
 // sections and the default car (activeCars[0]). Insert a new car where it
 // should appear; catalogue.test.ts fails if a car file is missing from here.
 const carsData: RawCar[] = [
-  // X3 M50 first so it stays the default car (activeCars[0]); the variant
-  // dropdown sorts by price, so the 30e is still listed first there.
+  // The X3 pair is disabled (#34), so the iX3 40 is the default car
+  // (activeCars[0], owner's choice on #35). The variant dropdown sorts by
+  // price, so the X3 30e would list before the M50 there.
   x3_m50,
   x3_30e,
   ix3_40,
