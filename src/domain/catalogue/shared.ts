@@ -1,4 +1,4 @@
-import type { Car, CarOption, Fuel, Powertrain } from "../types.ts";
+import type { Car, Fuel, Powertrain } from "../types.ts";
 
 // Types for the model files under catalogue/<brand>/<modelId>.ts. A model
 // file holds one model's shared option list and its engine/trim variants;
@@ -6,13 +6,6 @@ import type { Car, CarOption, Fuel, Powertrain } from "../types.ts";
 // keeps working on Car. The types live here, not in cars.ts, because cars.ts
 // imports every model file; a model file importing cars.ts back would be an
 // import cycle.
-
-/** Only _template.ts still uses these (rewritten as a model template next). */
-export type RawCarOption = Omit<CarOption, "id" | "key" | "standard">;
-
-export type RawCar = Omit<Car, "options" | "imageDir"> & {
-  options?: RawCarOption[];
-};
 
 /** ^[a-z][A-Za-z0-9]*$. Never integer-like: JS orders integer keys first,
  * which would break declaration order. Stable once released: the option id

@@ -24,7 +24,7 @@ Only the repo owner (RandoRos) merges, from the GitHub UI. The agent uses the ow
 ## Exception: catalogue data updates (no issue needed)
 When the owner asks in chat to add or update car data and supplies the source (PDF, price list, configurator text or screenshot, dealer quote, image URLs), do it directly without creating or waiting for an issue. Follow the `add-car` skill.
 
-- **Counts as a data update:** car files under `src/domain/catalogue/<brand>/`, their place in the ordered list in `src/domain/cars.ts` (and the pinned car-order fixture), downloaded images under `public/images/cars/`, kasko/MTPL quotes, `source` blocks, `model` tags.
+- **Counts as a data update:** model files under `src/domain/catalogue/<brand>/`, their place in the ordered list in `src/domain/cars.ts` (and the pinned car-order fixture), downloaded images under `public/images/cars/`, kasko/MTPL quotes, `source` blocks, `model` tags.
 - **Not a data update (normal issue flow):** changes to `types.ts`, `_template.ts`, `validate.ts`, `sections.ts` groups, domain logic, components, tests other than the order fixture, or any `KNOWN_ISSUES` entry.
 - The merge gate still applies. Work on branch `data/<carId>-<slug>` off `main`, open a PR with a short summary, the value/source table from the `add-car` skill, the computed registration and annual tax, and the output of `npm run typecheck && npm test`. The owner merges. Never push `main`.
 - The `add-car` rule still applies: never guess a price, CO2, mass, power, rate or insurance figure. Ask in chat for anything missing.

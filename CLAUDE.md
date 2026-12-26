@@ -23,7 +23,7 @@ Single-page browser app that lets a buyer configure a car, tweak lease terms, an
 index.html            Vite entry (mounts #root)
 scripts/
   fetch-images.mjs    npm run images:fetch — IO glue around domain/imageFiles.ts
-public/images/cars/<carId>/<preset>.<ext>   Downloaded preview images (committed)
+public/images/cars/<carId>/<preset>.<ext>   Downloaded preview images (committed; <modelId>/ for model-level images)
 src/
   main.tsx            React root + imports index.css
   index.css           Tailwind v4 entry (@import "tailwindcss") + fonts + scrollbar
@@ -44,14 +44,15 @@ src/
     rates.ts          euribor3m + effectiveInterestRate()
     ratesFetch.ts     ECB live fetch (cached in localStorage)
     currentCar.ts     "What I pay today" baseline for TCO + deltas
-    cars.ts           Ordered car list (imports) + option-id stamping → cars / activeCars
+    cars.ts           Ordered model list (catalogueModels) → expandModel → cars / activeCars
     models.ts         Variant grouping (brand + model) + option carry-over between variants
     imageFiles.ts     Pure helpers for images:fetch + image rules (paths, magic bytes, plan)
-    catalogue/        The car data, one file per car
-      <brand>/<carId>.ts  One RawCar each (bmw/, mercedes-benz/, tesla/, polestar/)
-      shared.ts       RawCar / RawCarOption types + paintOptions() factory
-      _template.ts    Every Car field with unit + where to find it (not imported)
-      validate.ts     Pure validateCatalogue(cars, ctx) — catalogue rules
+    catalogue/        The car data, one file per model
+      <brand>/<modelId>.ts  One defineModel({…}) each: keyed options + variants[] (bmw/, mercedes-benz/, tesla/, polestar/)
+      shared.ts       RawModel / RawVariant / ModelOption / VariantOverride types, defineModel(), paintOptions()
+      expand.ts       Pure expandModel(model) → Car[] (overrides, model-level defaults, key → id)
+      _template.ts    Every model / variant / option field with unit + where to find it (not imported)
+      validate.ts     Pure validateModels(models, ctx) + validateCatalogue(cars, ctx) — catalogue rules
       __fixtures__/   Pinned car order + option id→name pairs
     *.test.ts         Vitest suites (tax, pricing, insurance, options, rates, catalogue)
   components/         One .tsx per UI region (JSX)
@@ -84,11 +85,13 @@ src/
 
 ### Cars (`src/domain/catalogue/`, `src/domain/cars.ts`)
 
-Each car lives in its own file, `src/domain/catalogue/<brand>/<carId>.ts` (brand folder = brand lowercased, spaces → `-`), as `const car: RawCar = {…}; export default car;`. `cars.ts` imports them into an **explicit ordered list**; that order drives the model picker, brand sections and the default car (`activeCars[0]`, currently `x3_m50`). Car files import only `catalogue/shared.ts` (types + `paintOptions`), never `cars.ts`, to avoid an import cycle.
+The catalogue unit is the **model** (#35). Each model lives in its own file, `src/domain/catalogue/<brand>/<modelId>.ts` (brand folder = brand lowercased, spaces → `-`), as `export default defineModel({ id, brand, model?, options: { <key>: {…} }, variants: [{…}, …] })`. The model holds the shared, keyed option list; each `variants[]` entry is one car (engine/trim) with its own numbers and only the ways its options differ. A car without other engines is a single-variant model (and leaves `model` unset). `cars.ts` imports the model files into an **explicit ordered list**, `catalogueModels`, and runs `expandModel()` (`catalogue/expand.ts`, pure) on each: car order = model order, then `variants[]` order. That order drives the model picker, brand sections and the default car (`activeCars[0]`, currently `ix3_40`, the owner's choice on #35). Pricing, tax, insurance, rates, presets and the UI only ever see the expanded `Car[]`. Model files import only `catalogue/shared.ts` (types, `defineModel`, `paintOptions`), never `cars.ts`, to avoid an import cycle. `defineModel` is an identity function whose generic makes a typo in an override key or a `contains` key a type error.
 
-Options are declared **without** an `id`; the id-assignment loop in `cars.ts` stamps a stable `id = "<carId>#<index>"` onto each so state can track selections as `Set<string>`. `RawCar`/`RawCarOption` (in `catalogue/shared.ts`) model that pre-id input shape; the loop produces the exported `Car[]`. **Reordering options in a car's array invalidates their ids.** `catalogue.test.ts` pins every existing option id → name (`catalogue/__fixtures__/optionIds.ts`) and the car order, so a reorder or rename fails the test; appended options and new cars don't need a fixture change.
+Option ids are `"<carId>#<key>"`, where the key is the option's key in the model file (`expandModel` stamps `id` and `key` on each `CarOption`), so state can track selections as `Set<string>`. Keys are lowerCamelCase ASCII (`^[a-z][A-Za-z0-9]*$`, never integer-like, because JS lists integer keys first and that would break the display order), named after the option (`mSportPro`, `rims21Style1037`). **Reordering or inserting options is safe; renaming or deleting a key changes ids.** `catalogue.test.ts` pins every existing option id → name (`catalogue/__fixtures__/optionIds.ts`) and the car order, so a renamed key fails the test; new options and new cars don't need a fixture change. **#3 (URL state) must encode option keys/ids, not list indices**: they are the stable part.
 
-**Validation (`catalogue/validate.ts`, run by `catalogue.test.ts`).** Every car in `cars` (disabled ones too) is checked for: unique car ids; required fields and enum values; ranges (`co2 ≥ 0`, `mass` 1000–4000 kg, `basePrice > 0`, `powerKw > 0`, `0 ≤ discount < basePrice`, option prices / `mtpl` / `kasko` / `kaskoOffers` ≥ 0, `baseRate` 0–10); `contains` names exist on the same car; groups registered in `sections.ts`; at most one `required` per group; unique option names per car; `images.*` are local paths, never `http(s)` URLs; local `/images/…` paths exist in `public/`; every `imageSources[preset]` has `images[preset] = /images/cars/<carId>/<preset>.<jpg|png|webp|avif>` (disabled cars may leave `images` unset), and a file under `/images/cars/` has an `imageSources` URL; no image URL shared between two cars; `source` / `imageSources` format; every car file is in the ordered list and named `<brand>/<carId>.ts`; option ids are `<carId>#<index>`; `ev ⇒ co2 === 0`; powertrain↔fuel pairing (ev↔electric, phev↔phev, ice↔petrol|diesel); cars sharing a `model` don't mix `ev` with non-ev (`model-ev-mix`). Known data problems that need owner values sit in `KNOWN_ISSUES` in the test (shown as todos); a stale entry fails, so remove it in the PR that fixes the data. Never invent a value to clear one.
+**Per-variant overrides** (a variant's `options: { <key>: override }`): `"required"` (dealer-required on this variant), `"included"` (standard on this variant: price 0, `standard: true`, "Standard" badge, locked on through the existing `price === 0` rule), `"unavailable"` (not emitted for this variant, and dropped from other options' `contains`), or `{ price?, required?, included?, recommended?, description? }` (each defined field replaces the model value; `required: false` un-requires). `name`, `group`, `code`, `section` and `contains` can't be overridden: a key is one option across the model. **Model-level defaults:** `baseRate`, `mtpl`, `kasko`/`kaskoOffers`, `cropWidth`, `cropAnchor`, `images`/`imageSources` and `source` may sit on the model; a variant value replaces the model value wholesale. `kasko`/`kaskoOffers` and `images`/`imageSources` move as pairs (a variant setting either takes both from the variant). Model-level images live in `/images/cars/<modelId>/` (`Car.imageDir`); today every car keeps its images on the variant.
+
+**Validation (`catalogue/validate.ts`, run by `catalogue.test.ts`).** `validateModels(catalogueModels, { modelFiles })` checks the model files as written: model id format and brand, at least one variant, `model` set when there are 2+ (`model-shape`); model ids unique and not another model's car id (`unique-model-id`); brand + `model` in one file only (`unique-model-name`); option key format (`option-key-format`); override keys exist (`override-key-exists`); override values are a known string or allowed fields with price ≥ 0 (`override-format`); `included` not combined with `required: true` or a price (`override-conflict`); `contains` keys exist and aren't the option itself (`contains-exists`); a model's variants are all ev or none are (`model-ev-mix`); every model file is in `catalogueModels` and named `<brand>/<modelId>.ts` (`catalogue-files`). Problems carry the model id in `carId` and a path like `variants[1].options.rims19`. `validateCatalogue(cars, ctx)` then checks every expanded car (disabled ones too) for: unique car ids; required fields and enum values; ranges (`co2 ≥ 0`, `mass` 1000–4000 kg, `basePrice > 0`, `powerKw > 0`, `0 ≤ discount < basePrice`, option prices / `mtpl` / `kasko` / `kaskoOffers` ≥ 0, `baseRate` 0–10); `contains` ids exist on the same car; groups registered in `sections.ts`; at most one `required` per group (per variant, after overrides); `images.*` are local paths, never `http(s)` URLs; local `/images/…` paths exist in `public/`; every `imageSources[preset]` has `images[preset] = /images/cars/<imageDir ?? carId>/<preset>.<jpg|png|webp|avif>` (disabled cars may leave `images` unset), and a file under `/images/cars/` has an `imageSources` URL; no image URL shared between two cars outside one image folder; `source` / `imageSources` format; option ids are `<carId>#<key>` and unique; `ev ⇒ co2 === 0`; powertrain↔fuel pairing (ev↔electric, phev↔phev, ice↔petrol|diesel). Option names may repeat within a car (the old `unique-option-name` rule went with #35; ids no longer depend on names). Known data problems that need owner values sit in `KNOWN_ISSUES` in the test (shown as todos); a stale entry fails, so remove it in the PR that fixes the data. Never invent a value to clear one.
 
 **Where the figures come from.** `catalogue/_template.ts` documents every field. `mass` is **täismass** (maximum/gross laden mass), not tühimass or curb weight: both Estonian taxes use it (MSMS § 12, LS § 190²²; defined in LS § 2 p 89). `co2` is WLTP combined g/km; prices are € incl. VAT.
 
@@ -97,7 +100,7 @@ Each car (see `Car` in `types.ts`):
 ```ts
 {
   id, brand, name,
-  model?,                              // "BMW X3": variants share one picker card (see Models below)
+  model?,                              // "BMW X3": from the model file; variants share one picker card (see Models below)
   basePrice, discount,
   powertrain: "ice" | "phev" | "ev",   // controls mass tax threshold
   fuel: "petrol" | "diesel" | "phev" | "electric",  // controls fuel badge
@@ -109,7 +112,8 @@ Each car (see `Car` in `types.ts`):
   images?: { required, recommended, full },
   imageSources?: { required?, recommended?, full? }, // original configurator image URLs (https); images:fetch downloads these
   source?: { url, retrieved: "YYYY-MM-DD", note? }, // where the figures were read, and when
-  options?: [ ... ],
+  imageDir?,                           // set by expandModel when images come from the model
+  options?: [ ... ],                   // CarOption[], ids "<carId>#<key>"
 }
 ```
 
@@ -124,12 +128,12 @@ Both default to 0; shown in the Kindlustus block (kasko as €/mo, insurance as 
 
 ### Models and variants (`src/domain/models.ts`)
 
-Cars with the same `brand` + `model` are engine/trim variants of one model (#8). Each variant stays a full `Car`, so tax, insurance, rates and options stay per variant. Untagged cars are standalone. Today only `x3_30e` + `x3_m50` are tagged `"BMW X3"`, and `x3_30e` is disabled, so no model has two active variants yet.
+The variants of one model file share its `model` string, and cars with the same `brand` + `model` are engine/trim variants of one model (#8; `unique-model-name` keeps that equal to "same model file"). Each variant stays a full `Car`, so tax, insurance, rates and options stay per variant. Single-variant models leave `model` unset and are standalone. Today `bmw/x3.ts` (`x3_m50` + `x3_30e`, both disabled) and `bmw/i3.ts` (`i3_40` + `i3_50`, both active) have two variants; the BMW i3 is the only card with a variant dropdown. Adding an engine variant = adding one `variants[]` entry to the model file.
 
 - **Grouping rule (owner):** fully electric cars are never grouped with ICE/PHEV variants; the iX3 is its own model, not an X3. `catalogue.test.ts` enforces it (`model-ev-mix`).
 - `modelsFor(activeCars)` drops disabled cars. A model sits at its first active variant's position in `cars.ts`. Variants are ordered cheapest first by `basePrice − discount`, and ties keep catalogue order. `modelsByBrand` pulls brands together at first appearance. `variantLabel` strips the model prefix from the name (`"BMW X3 M50"` → `"M50"`), so start variant names with the `model` string.
 - **Picker:** a model with 2+ active variants renders a `ModelCard`. Its radio selects the shown variant: the selected car if it is in the model, otherwise the cheapest. A `ui/Select` outside the radio's `<label>` switches variant through `useTransitionDispatch` (a separate Tab stop, on multi-variant cards only). Single-variant models render the plain `Card`.
-- **Switching variant keeps choices.** `selectCar` calls `selectionAfterCarSwitch`: for a sibling variant, `carryOverSelection` starts from the target's required preset and carries the user's own choices by option name. Options locked on the old variant (required or €0) aren't carried. A name locked on the target is already on. A name the target doesn't list (standard on a stronger variant) is dropped. A grouped choice replaces the target's required pick in that group. A name bundled by a selected tier on the target stays selected and isn't charged (`containedByMap`). Duplicate names map by occurrence. Any other switch, including re-selecting the same car, resets to the required preset. Comparison-row clicks go through the same action.
+- **Switching variant keeps choices.** `selectCar` calls `selectionAfterCarSwitch`: for a sibling variant, `carryOverSelection` starts from the target's required preset and carries the user's own choices **by option key** (names play no part). Options locked on the old variant (required or €0) aren't carried. A key locked on the target (required, or `"included"` there) is already on. A key the target doesn't list (`"unavailable"` there) is dropped. A grouped choice replaces the target's required pick in that group. A key bundled by a selected tier on the target stays selected and isn't charged (`containedByMap`). Any other switch, including re-selecting the same car, resets to the required preset. Comparison-row clicks go through the same action.
 - The comparison table keeps one row per variant and prefixes the caption with the model.
 
 Preview image cropping: `cropWidth` (number percent or CSS width; >100 zooms/crops) and `cropAnchor` (`"left"` default trims right; `"center"` centers the img so trim is symmetric; any CSS `object-position` works). The `src` is per-preset (`images.required | .recommended | .full`) — intentionally no per-paint image switch.
@@ -137,18 +141,24 @@ Preview image cropping: `cropWidth` (number percent or CSS width; >100 zooms/cro
 ### Options
 
 ```ts
+// In the model file: options: { <key>: ModelOption }
 {
   name, price,
+  code?,        // manufacturer option code (BMW SA-Nr. "337"), not shown in the UI
   group?,       // mutually-exclusive dropdown group id ("paint","rims","mbPackage","teslaVersion")
   required?,    // dealer-required — always on, not toggleable, no "none" in the group dropdown
   recommended?, // included by the "recommended" preset
-  contains?,    // ["Other option", ...] — bundled; render "Sisaldub: <tier>", don't double-charge
+  contains?,    // ["otherKey", ...] — bundled; render "Sisaldub: <tier>", don't double-charge
   description?,
   section?,     // explicit section override (rarely needed)
 }
+// Expanded CarOption adds: id "<carId>#<key>", key, standard? (variant "included"),
+// and contains holds option ids of the same car.
 ```
 
-`paintOptions({ exclude?, required? })` in `catalogue/shared.ts` is the standard 3-tier paint group factory. Pass `required: true` to force Custom metallic as the dealer floor.
+`paintOptions({ exclude?, required? })` in `catalogue/shared.ts` is the standard 3-tier paint group factory, returning keyed options (`customMetallic`, `individual`, `frozenMatt`) to spread into a model's `options`. Pass `required: true` to force Custom metallic as the dealer floor; `exclude` takes keys. To drop or require a finish on one variant only, override it there.
+
+The group `<Select>` and the `setGroupOption` action use option **ids**, so two same-named options in one group stay selectable. The X3 M50's two `21" … Star-spoke style 1037 M` rims are `rims21Style1037` (1260 €) and `rims21Style1037Alt` (1779 €).
 
 ### Groups & sections (`src/domain/sections.ts`)
 
@@ -199,15 +209,17 @@ A `CollapsiblePanel`, closed by default, whose heading always shows the configur
 
 ## Common tasks
 
-**Add a car**: copy `src/domain/catalogue/_template.ts` to `src/domain/catalogue/<brand>/<carId>.ts`, fill it from the official configurator (incl. `source`), and add its import to the ordered list in `src/domain/cars.ts` where it should appear. Ids are stamped automatically. The brand section, comparison row, and financials all pick it up; `catalogue.test.ts` validates it. For another engine/trim of an existing model, set the same `model` on every variant. See `.kiro/skills/add-car/SKILL.md`.
+**Add a car (new model)**: copy `src/domain/catalogue/_template.ts` to `src/domain/catalogue/<brand>/<modelId>.ts`, make it `export default defineModel({…})`, fill it from the official configurator (incl. `source`), and add its import to `catalogueModels` in `src/domain/cars.ts` where it should appear. Ids come from the option keys. The brand section, comparison row, and financials all pick it up; `catalogue.test.ts` validates it.
+
+**Add an engine variant**: add one entry to that model file's `variants[]` with its numbers, `source`, and only the options that differ (`"required"` / `"included"` / `"unavailable"` / `{ price, … }`). See `.kiro/skills/add-car/SKILL.md`.
 
 **Add kasko quotes**: set `kaskoOffers: [82, 89, 96]` (MONTHLY €) on the car — the app averages them and shows "avg of N". For a single quote use `kasko: 89` (also monthly). MTPL stays annual. See `src/domain/insurance.ts`.
 
-**Add a package tier that bundles options**: `contains: ["Option name", ...]` — bundled options render with a green "Sisaldub: <tier>" pill and their price is excluded from the total.
+**Add a package tier that bundles options**: `contains: ["optionKey", ...]` (keys of the same model) — bundled options render with a green "Sisaldub: <tier>" pill and their price is excluded from the total.
 
 **Change the lease formula**: `monthlyPayment()` in `pricing.ts` (money-factor, `moneyFactor = interestRate / 2400`). Add a test in `pricing.test.ts`.
 
-**Add a car preview image** (Car images): the app never hotlinks manufacturer CDNs, because configurator URLs expire. Paste the configurator image URL into `imageSources.<preset>`, run `npm run images:fetch`, set `images.<preset>` to the path it prints (`/images/cars/<carId>/<preset>.<ext>`; a `MISMATCH` line tells you the exact value), and commit the file. The extension comes from the downloaded bytes, not the URL (Mercedes `iris.webp` URLs return AVIF or PNG; on #10 the first request for a new URL returned PNG and later ones AVIF, so if a Mercedes file lands as `.png`, delete it and rerun). The script skips presets that already have a file (any extension); `--force` re-downloads. It prints `OK` / `SKIP` / `FAIL <carId> <preset>: <reason>` / `MISMATCH` lines and exits 1 on any FAIL or MISMATCH, 2 on a usage or catalogue-load error. Disabled cars are not fetched; when re-enabling one, run the script and set its `images`. The script imports the TS catalogue through Node type stripping (`--experimental-strip-types`, a no-op from Node 22.18), so catalogue code must stay erasable TS (no enums, namespaces, parameter properties) and must not touch browser globals at module load. Vite serves `public/` at `/`.
+**Add a car preview image** (Car images): the app never hotlinks manufacturer CDNs, because configurator URLs expire. Paste the configurator image URL into `imageSources.<preset>`, run `npm run images:fetch`, set `images.<preset>` to the path it prints (`/images/cars/<carId>/<preset>.<ext>`; a `MISMATCH` line tells you the exact value), and commit the file. The extension comes from the downloaded bytes, not the URL (Mercedes `iris.webp` URLs return AVIF or PNG; on #10 the first request for a new URL returned PNG and later ones AVIF, so if a Mercedes file lands as `.png`, delete it and rerun). The script skips presets that already have a file (any extension); `--force` re-downloads. It prints `OK` / `SKIP` / `FAIL <dir> <preset>: <reason>` / `MISMATCH` lines (`<dir>` is the car id, or the model id for a shared model image, fetched once if any variant using it is active) and exits 1 on any FAIL or MISMATCH, 2 on a usage or catalogue-load error. Disabled cars are not fetched; when re-enabling one, run the script and set its `images`. The script imports the TS catalogue through Node type stripping (`--experimental-strip-types`, a no-op from Node 22.18), so catalogue code must stay erasable TS (no enums, namespaces, parameter properties) and must not touch browser globals at module load. Vite serves `public/` at `/`.
 
 ## Conventions
 
@@ -220,7 +232,8 @@ A `CollapsiblePanel`, closed by default, whose heading always shows the configur
 
 ## Known quirks
 
-- X3 M50 has two rim options named identically ("Star-spoke style 1037 M") at different prices — likely a data typo, left alone; option ids differ so the app still works. Listed in `KNOWN_ISSUES` (unique-option-name) pending the owner's decision on #9.
+- X3 M50 (disabled) has two rim options named identically ("Star-spoke style 1037 M") at 1260 € and 1779 €, likely a data typo. Since #35 they are two keys (`rims21Style1037`, `rims21Style1037Alt`), so ids and carry-over no longer depend on the name; renaming or deleting the 1779 € one is the owner's call on #23.
+- One option order per model: the disabled X3 M50 lists "Adaptiivne M sportveermik" before the panorama roof (the 30e's order), the reverse of its pre-#35 file. Owner accepted it on #35; there is no per-variant order field.
 - `bmw_x5_40` points `images.recommended` / `images.full` at `/images/bmw_x5_30d-recommended.jpg` / `/images/bmw_x5_50e-full.jpg`, which aren't in `public/` (#11, listed in `KNOWN_ISSUES`). `polestar_4_coupe` has no `full` image (the old one was the Tesla Model Y render, #11); the preview falls back to `recommended`.
 - `public/images/tesla_model_y_req.jpeg` isn't referenced anywhere; the Model Y uses `public/images/cars/tesla_model_y/`.
 - A missing local image falls back to a styled "Image coming soon" placeholder via the `<img onError>` handler in `OptionsPanel`.

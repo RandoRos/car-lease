@@ -60,11 +60,10 @@ export interface Car {
   id: string;
   brand: string;
   name: string;
-  /** Model this car is a variant of, e.g. "BMW X3" for "BMW X3 M50". Cars
-   * with the same brand + model share one picker card with a variant
-   * dropdown (domain/models.ts). Must match exactly across variants; never
-   * mix "ev" with non-ev powertrains under one model. Omit for a standalone
-   * car. */
+  /** Model this car is a variant of, e.g. "BMW X3" for "BMW X3 M50". Set
+   * from the model file's `model` (catalogue/shared.ts RawModel), so all
+   * variants of one file share it and one picker card with a variant
+   * dropdown (domain/models.ts). Unset for a single-variant model. */
   model?: string;
   /** Hide this car from the model picker and comparison without deleting it.
    * Filtered out by `activeCars` in domain/cars.ts. */
