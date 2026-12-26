@@ -1,8 +1,9 @@
 import type { RawCar } from "../shared.ts";
 
 // Dealer base (minimum) spec from the owner's Inchcape offer: the M sportpakett
-// is on that offer, so it's modelled as dealer-required. Insurance, dealer rate
-// and images weren't in the offer and are left out until supplied.
+// is on that offer, so it's modelled as dealer-required. Insurance and dealer
+// rate weren't in the offer and are left out until supplied. Only the
+// `required` image is supplied so far (the preview falls back to it).
 const car: RawCar = {
   id: "i3_40",
   brand: "BMW",
@@ -22,10 +23,22 @@ const car: RawCar = {
     retrieved: "2026-12-25",
     note: "Prices and options: Inchcape näidispakkumine, BMW i3 40 xDrive NA0 - NA031JB (PDF from owner). kW and tühimass also from that PDF; täismass from the BMW.de page.",
   },
+  // BMW.de configurator states, same NA0G50/31JB base (market/spec code):
+  //   base + white (FSFI7): https://configure.bmw.de/de_DE/configure/NA0G50/31JB/FSFI7,P0300,S01DG,S0230,S02VB,S02VD,S02XP,S0302,S03SC,S0428,S0494,S04T2,S04UR,S0548,S05AT,S05AV,S061B,S0654,S06AE,S06AF,S06NY,S0851,S0879,S08R3,S09QX/SE000001
+  //   + M Sport:           https://configure.bmw.de/de_DE/configure/NA0G50/31JB/FSFI7,P0300,S01DG,S0230,S02PA,S02VB,S02VD,S02XP,S0302,S0337,S03M1,S03SL,S0428,S0494,S04T2,S04UR,S0548,S05AT,S05AV,S061B,S0654,S06AE,S06AF,S06NY,S0851,S0879,S08R3,S09QX,S09T1,S09T2/SE000001
+  //   + M Sport Pro:       https://configure.bmw.de/de_DE/configure/NA0G50/31JB/FSFI7,P0300,S01DG,S0230,S02PA,S02VB,S02VD,S02XP,S0302,S033B,S03DP,S03M2,S03SL,S0428,S0494,S04FM,S04GQ,S04T2,S04UR,S0548,S05AT,S05AV,S061B,S0654,S06AE,S06AF,S06NY,S0851,S0879,S08R3,S09QX,S09T1,S09T2,S09TB/SE000001
+  images: {
+    required: "/images/cars/i3_40/required.webp",
+  },
+  imageSources: {
+    required:
+      "https://prod.cosy.bmw.cloud/connext-bmw/cosySec?COSY-EU-100-7331c9Nv2Z7d5yKlHS9gwyljT5lkQM370jreTQLTKs8VNP05P6wiDbH8wlD7Z9cvt3OleifG70qbX0x1RCzPheK0vkyyXqiGtySE5CpLnFUi5Bo0aVo70nawjmBnVQmSDyLcLhDH6kI3F2kKSzmlTWTLmF8stUhfYpdWhbXb8WCdqBz62tdnkq8qTOzOALUxOlkIFJG8frABKupUP8FeWS6GbiKMPVYpDyWhbNmQtiPo90yaoNbHi4TnxA9%25wc3OtQiftxd9W%25w178zijotECUkw1X7slGAtM7CrXpF3IslZQ6KdvDXRaYWz2%25Q5nmPeFFagOybMwrnvIT9hqlO2B3ioLxIjedwHoJBDMztMlQeqhk7hpyMLoACoXchJHFlS3Wou%25KXVJIHSfWQNuE%25VibdFWPJjuMwjXvMv6Ojd%25p12aKwXuuscCGFkJMADOPF2jGZ8XxLv2jRCzd6AG%25Vicy2oegYAwTQLzB6ShtSBlc93Y2DXRTaNHCw2SU30KETayVd4WsDnTNL39lOD0",
+  },
   options: [
     {
       name: "M sportpakett",
       price: 3960,
+      group: "bmwPackage",
       required: true,
       description:
         "Sportrool, M Sport pidurid (tumesinised), M Sport eksterjööri ja interjööri komponendid",
@@ -35,6 +48,15 @@ const car: RawCar = {
       price: 0,
       group: "rims",
       description: "8Jx19, rehvid 245/45/19",
+    },
+    {
+      // 6870 is the total price (includes M Sport). Same group as M sportpakett,
+      // so picking it replaces that rather than stacking on its 3960.
+      name: "M Sport Pro pakett",
+      price: 6870,
+      group: "bmwPackage",
+      description:
+        "M Sport pakett laiendatud varustusega (BMW.de: S033B, S03DP, S03M2, S04FM, S04GQ, S09TB)",
     },
   ],
 };
