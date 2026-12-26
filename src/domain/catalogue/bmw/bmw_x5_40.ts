@@ -2,6 +2,7 @@ import { paintOptions, type RawCar } from "../shared.ts";
 
 const car: RawCar = {
   id: "bmw_x5_40",
+  disabled: true, // hidden from picker/comparison; keep data to re-enable later
   brand: "BMW",
   name: "BMW X5 40 xDrive",
   basePrice: 98800,
