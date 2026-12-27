@@ -19,10 +19,10 @@ export default defineModel({
       co2: 205,
       mass: 3000,
       powerKw: 294,
+      // Only `required` has a real image; recommended/full used to point at
+      // files that never existed (#11). The preview falls back to required.
       images: {
         required: "/images/cars/bmw_x5_40/required.webp",
-        recommended: "/images/bmw_x5_30d-recommended.jpg",
-        full: "/images/bmw_x5_50e-full.jpg",
       },
       imageSources: {
         required:

@@ -4,13 +4,16 @@ export default defineModel({
   id: "polestar_4",
   brand: "Polestar",
   mtpl: 0, // €/yr — fill in from your insurance quote
-  kaskoOffers: [], // €/mo quotes from different insurers (avg 89)
-  baseRate: 1.39, // Tesla financing spread, lower than dealer average
+  kaskoOffers: [], // €/mo quotes from different insurers; none yet
+  // Unconfirmed: carried over from the Tesla entry when this car was added.
+  // Replace with the Polestar financing spread once the owner has a quote (#11).
+  baseRate: 1.39,
   cropWidth: 110,
   cropAnchor: "center",
   options: {
-    // Tesla-specific paint palette (Stealth Grey is the free standard —
-    // implicit, no entry). Prices in EUR from tesla.com/et_EE.
+    // Polestar paint options; the free standard colour is implicit (no entry).
+    // Price source wasn't recorded when the car was added (the old comment was
+    // copied from the Tesla entry); confirm on polestar.com before relying on it.
     electron: { name: "Electron", price: 1300, group: "paint" },
     storm: { name: "Storm", price: 1300, group: "paint" },
     space: { name: "Space", price: 1300, group: "paint" },
@@ -64,7 +67,7 @@ export default defineModel({
       co2: 0,
       mass: 2810,
       powerKw: 400,
-      // No full image yet: the old one was the Model Y render (#11). The preview
+      // No full image yet: the old one was a Tesla Model Y render. The preview
       // falls back to recommended.
       images: {
         required: "/images/cars/polestar_4_coupe/required.webp",
