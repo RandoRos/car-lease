@@ -10,13 +10,18 @@
 //    fetch) are failed with BlockedByClient and listed as "blocked external",
 //    so the run is deterministic and works offline. --online lets them through.
 //  - At 390×844 (mobile) and 1440×900, in order: load; the "Model" radiogroup
-//    lists every active model (domain/smoke.ts pickerLabels); screenshot
-//    initial; key 3 changes the selection; screenshot full; key 1 restores it;
+//    lists every active model (domain/smoke.ts pickerLabels); the summary,
+//    TCO heading and mobile bar show one all-in delta (data-allin-delta, #40;
+//    the bar is hidden at 1440 but in the DOM); the comparison sorts by
+//    "Total over term" ascending (aria-sort); screenshot initial; key 3
+//    changes the selection; screenshot full; key 1 restores it;
 //    toggle the first enabled unchecked option checkbox; pick another enabled
 //    option in the first option group <select>; switch every "<model>
 //    variant" <select> and check its card's radio follows; move the
 //    Downpayment slider; click every model radio; open "Total Cost of
-//    Ownership" (aria-expanded=true, body visible); screenshot tco; key R
+//    Ownership" (aria-expanded=true, body visible); the all-in delta agrees
+//    again; screenshot tco; clicking "Liising / kuu" moves aria-sort there,
+//    a second click flips it to descending; key R
 //    restores the default car and downpayment; no horizontal overflow.
 //  - Fails on any uncaught exception, console.error, error log entry, local
 //    response ≥ 400 or failed local request. console.warn is reported only.
@@ -39,7 +44,15 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { activeCars } from "../src/domain/cars.ts";
 import { modelsFor } from "../src/domain/models.ts";
-import { isBrowserNoise, isLocalRequest, pickerLabels, SMOKE_WIDTHS, smokeVerdict } from "../src/domain/smoke.ts";
+import {
+  activeSort,
+  allInDeltaCheck,
+  isBrowserNoise,
+  isLocalRequest,
+  pickerLabels,
+  SMOKE_WIDTHS,
+  smokeVerdict,
+} from "../src/domain/smoke.ts";
 import { findChrome, launchChrome, openTab, sleep } from "./lib/chrome.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -185,6 +198,25 @@ async function runWidth(port, width) {
   const mobile = width < 768;
   const check = (name, ok, detail) => checks.push({ width, name, ok: !!ok, ...(detail ? { detail } : {}) });
   const tab = await openTab(port);
+  // #40: one all-in delta in every place that shows it.
+  const checkAllInDelta = async (when) => {
+    const values = await tab.evaluate(
+      `[...document.querySelectorAll('[data-allin-delta]')].map((e) => e.getAttribute('data-allin-delta'))`,
+    );
+    const v = allInDeltaCheck(values);
+    check(`all-in delta identical in summary, TCO and mobile bar (${when})`, v.ok, v.detail);
+  };
+  const SORT_HEADERS = `[...document.querySelectorAll('th[scope=col]')].filter((th) => th.querySelector('button'))`;
+  const sortState = async () =>
+    activeSort(
+      await tab.evaluate(
+        `${SORT_HEADERS}.map((th) => ({ label: th.textContent.replace(/[▲▼]/g, '').trim(), sort: th.getAttribute('aria-sort') }))`,
+      ),
+    );
+  const clickSort = (label) =>
+    tab.evaluate(
+      `${SORT_HEADERS}.find((th) => th.textContent.replace(/[▲▼]/g, '').trim() === ${JSON.stringify(label)})?.querySelector('button').click()`,
+    );
   try {
     const blockedIds = new Set();
     // Only the page's main world counts: extension content scripts (a managed
@@ -262,6 +294,12 @@ async function runWidth(port, width) {
       `picker lists all ${expectedLabels.length} active models`,
       missing.length === 0 && shown.length === expectedLabels.length,
       missing.length ? `missing ${missing.join(", ")}` : `${shown.length} cards`,
+    );
+    await checkAllInDelta("initial");
+    check(
+      "comparison sorted by Total over term ascending",
+      (await sortState()) === "Total over term ascending",
+      String(await sortState()),
     );
     shots.push(await screenshot(tab, path.join(outDir, `${width}-initial.png`)));
     const initialSig = await tab.evaluate(SIGNATURE);
@@ -375,7 +413,24 @@ async function runWidth(port, width) {
         `(() => { const b = ${tcoBtn}; return !!b && b.getAttribute('aria-expanded') === 'true' && !document.getElementById(b.getAttribute('aria-controls')).hidden; })()`,
       ),
     );
+    await checkAllInDelta("last model, TCO open");
     shots.push(await screenshot(tab, path.join(outDir, `${width}-tco.png`)));
+
+    // Comparison sorting.
+    await clickSort("Liising / kuu");
+    check(
+      "clicking Liising / kuu sorts it ascending",
+      await waitFor(tab, `(${SORT_HEADERS}).filter((th) => th.getAttribute('aria-sort')).length === 1`) &&
+        (await sortState()) === "Liising / kuu ascending",
+      String(await sortState()),
+    );
+    await clickSort("Liising / kuu");
+    await sleep(100);
+    check(
+      "a second click flips it to descending",
+      (await sortState()) === "Liising / kuu descending",
+      String(await sortState()),
+    );
 
     // Reset.
     await key(tab, "r");

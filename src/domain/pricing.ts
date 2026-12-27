@@ -1,7 +1,8 @@
 import type { Car, CarOption, LeaseParams, Preset, TaxConfig } from "./types.ts";
 import { computeTaxFor } from "./tax.ts";
-import { optionsPriceFor, totalOptionsPrice } from "./options.ts";
-import { insuranceFor } from "./insurance.ts";
+import { optionsForPreset, totalOptionsPrice } from "./options.ts";
+import { insuranceFor, type CarInsurance } from "./insurance.ts";
+import { effectiveInterestRate } from "./rates.ts";
 
 export function discountedBase(car: Car): number {
   return car.basePrice - car.discount;
@@ -76,39 +77,105 @@ export interface Financials {
   kaskoAnnual: number;
   /** Combined ANNUAL insurance: mtpl + kaskoAnnual. */
   insurance: number;
+  /** Both MTPL and kasko quoted (insuranceFor). */
+  insuranceKnown: boolean;
+  /** €/mo, lease + (annualTax + insurance) / 12. */
+  allIn: number;
   totalOverTerm: number;
 }
 
-// Full financial picture for a car at a given preset (comparison table).
-// Reg tax is baked into `price` (financed alongside the car), so it's not
-// added separately to totalOverTerm — otherwise it'd double-count. MTPL +
-// kasko are user-supplied annual costs; either defaults to 0.
+/** Lease params for one car: its own live rate unless the user set one (#40).
+ * Without this every comparison row was priced at the selected car's rate. */
+export function paramsForCar(
+  car: Car,
+  params: LeaseParams,
+  rateOverridden: boolean,
+): LeaseParams {
+  return rateOverridden
+    ? params
+    : { ...params, interestRate: effectiveInterestRate(car) };
+}
+
+/** One car's full monthly picture (#40). Every view (summary, TCO, mobile
+ * bar, comparison rows) reads this, so the numbers can't drift apart. */
+export interface AllIn {
+  optionsPrice: number;
+  regTax: number;
+  /** Discounted base + options + regTax (financed). */
+  totalPrice: number;
+  downpayment: number;
+  residual: number;
+  financed: number;
+  /** Rate actually used, percent. */
+  interestRate: number;
+  /** €/mo, "Liising". */
+  lease: number;
+  /** €/yr. */
+  annualTax: number;
+  /** mtpl annual, kasko monthly, known flags. */
+  insurance: CarInsurance;
+  /** €/mo, "Kokku kuus" = lease + (annualTax + insurance.annual) / 12. */
+  allIn: number;
+  /** downpayment + lease × term + (annualTax + insurance.annual) × years. */
+  totalOverTerm: number;
+}
+
+// Reg tax is baked into totalPrice (financed alongside the car), so it is not
+// added again to totalOverTerm, which would double-count it. Annual tax and
+// insurance are pro-rated per year of the term. An unknown insurance part is
+// 0 here; callers use `insurance.known` to flag or exclude it.
+export function monthlyAllIn(
+  car: Car,
+  selectedOptions: CarOption[],
+  params: LeaseParams,
+  taxConfig: TaxConfig,
+): AllIn {
+  const optionsPrice = totalOptionsPrice(car, selectedOptions);
+  const regTax = computeTaxFor(car, taxConfig.registration);
+  const price = totalPrice(car, selectedOptions, taxConfig);
+  const { downpayment, residual, financed, monthly } = leaseBreakdown(price, params);
+  const annualTax = computeTaxFor(car, taxConfig.annual);
+  const insurance = insuranceFor(car);
+  const years = params.leaseTerm / 12;
+  const recurringAnnual = annualTax + insurance.annual;
+  return {
+    optionsPrice,
+    regTax,
+    totalPrice: price,
+    downpayment,
+    residual,
+    financed,
+    interestRate: params.interestRate,
+    lease: monthly,
+    annualTax,
+    insurance,
+    allIn: monthly + recurringAnnual / 12,
+    totalOverTerm: downpayment + monthly * params.leaseTerm + recurringAnnual * years,
+  };
+}
+
+// Full financial picture for a car at a given preset: a flat mapping of
+// monthlyAllIn, kept for its callers and the mainPrices pin.
 export function financialsFor(
   car: Car,
   preset: Preset,
   params: LeaseParams,
   taxConfig: TaxConfig,
 ): Financials {
-  const optionsPrice = optionsPriceFor(car, preset);
-  const regTax = computeTaxFor(car, taxConfig.registration);
-  const price = discountedBase(car) + optionsPrice + regTax;
-  const { downpayment, monthly } = leaseBreakdown(price, params);
-  const annualTax = computeTaxFor(car, taxConfig.annual);
-  const ins = insuranceFor(car);
-  const years = params.leaseTerm / 12;
-  const totalOverTerm =
-    downpayment + monthly * params.leaseTerm + (annualTax + ins.annual) * years;
+  const fin = monthlyAllIn(car, optionsForPreset(car, preset), params, taxConfig);
   return {
-    optionsPrice,
-    totalPrice: price,
-    downpayment,
-    monthly,
-    regTax,
-    annualTax,
-    mtpl: ins.mtplAnnual,
-    kasko: ins.kaskoMonthly,
-    kaskoAnnual: ins.kaskoAnnual,
-    insurance: ins.annual,
-    totalOverTerm,
+    optionsPrice: fin.optionsPrice,
+    totalPrice: fin.totalPrice,
+    downpayment: fin.downpayment,
+    monthly: fin.lease,
+    regTax: fin.regTax,
+    annualTax: fin.annualTax,
+    mtpl: fin.insurance.mtplAnnual,
+    kasko: fin.insurance.kaskoMonthly,
+    kaskoAnnual: fin.insurance.kaskoAnnual,
+    insurance: fin.insurance.annual,
+    insuranceKnown: fin.insurance.known,
+    allIn: fin.allIn,
+    totalOverTerm: fin.totalOverTerm,
   };
 }

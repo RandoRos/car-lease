@@ -46,6 +46,39 @@ describe("insuranceFor — MTPL annual + kasko monthly combine to annual", () =>
   });
 });
 
+// #40: 0 or missing means "not quoted", per part; `known` needs both.
+describe("insuranceFor — known flags", () => {
+  it("is known when both MTPL and kasko are quoted", () => {
+    const ins = insuranceFor({ mtpl: 300, kasko: 50 });
+    expect(ins).toMatchObject({ mtplKnown: true, kaskoKnown: true, known: true });
+    expect(ins.annual).toBe(900);
+  });
+
+  it("is partial with MTPL 0 and kasko offers (the iX3 40 shape): sums keep the known part", () => {
+    // Kasko (133 + 90) / 2 = 111.5 €/mo → 1338 €/yr; MTPL 0 adds nothing.
+    const ins = insuranceFor({ mtpl: 0, kaskoOffers: [133, 90] });
+    expect(ins).toMatchObject({ mtplKnown: false, kaskoKnown: true, known: false });
+    expect(ins.annual).toBe(1338);
+  });
+
+  it.each([
+    ["nothing set", {}],
+    ["empty offers", { kaskoOffers: [] }],
+    ["both 0", { mtpl: 0, kasko: 0 }],
+  ])("is unknown with %s, annual 0", (_name, car) => {
+    const ins = insuranceFor(car);
+    expect(ins).toMatchObject({ mtplKnown: false, kaskoKnown: false, known: false });
+    expect(ins.annual).toBe(0);
+  });
+
+  it("is known with MTPL 156.36 and offers [89, 69] (the Tesla shape), annual 1104.36", () => {
+    // 156.36 + (89 + 69) / 2 × 12 = 156.36 + 948.
+    const ins = insuranceFor({ mtpl: 156.36, kaskoOffers: [89, 69] });
+    expect(ins.known).toBe(true);
+    expect(ins.annual).toBeCloseTo(1104.36, 9);
+  });
+});
+
 describe("insuranceForCurrent — baseline mtpl annual + kasko monthly", () => {
   it("combines the default baseline to annual 834.72 / monthly 69.56", () => {
     // 149.52 + 57.1 × 12 = 149.52 + 685.2 = 834.72; / 12 = 69.56.

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { activeCars } from "./cars.ts";
 import { modelsFor } from "./models.ts";
-import { isBrowserNoise, isLocalRequest, pickerLabels, smokeVerdict } from "./smoke.ts";
+import {
+  activeSort,
+  allInDeltaCheck,
+  isBrowserNoise,
+  isLocalRequest,
+  pickerLabels,
+  smokeVerdict,
+} from "./smoke.ts";
 
 describe("pickerLabels", () => {
   it("uses the model label for multi-variant models and the car name otherwise", () => {
@@ -64,5 +71,37 @@ describe("smokeVerdict", () => {
     expect(v.exitCode).toBe(1);
     expect(v.lines).toContain("FAIL 390 exception: boom (/assets/a.js)");
     expect(smokeVerdict([], []).exitCode).toBe(1);
+  });
+});
+
+describe("allInDeltaCheck (#40)", () => {
+  it("passes when all three places show the same delta", () => {
+    const v = allInDeltaCheck(["+144,70\u00a0€", "+144,70\u00a0€", "+144,70\u00a0€"]);
+    expect(v).toEqual({ ok: true, detail: "3 places: +144,70\u00a0€" });
+  });
+  it("fails on a disagreement or a missing place", () => {
+    expect(allInDeltaCheck(["+144,70\u00a0€", "+132,24\u00a0€", "+144,70\u00a0€"]).ok).toBe(false);
+    expect(allInDeltaCheck(["+144,70\u00a0€", "+144,70\u00a0€"]).ok).toBe(false);
+    expect(allInDeltaCheck([])).toEqual({ ok: false, detail: "0 places: none" });
+  });
+});
+
+describe("activeSort (#40)", () => {
+  it("names the single sorted header", () => {
+    expect(
+      activeSort([
+        { label: "Liising / kuu", sort: null },
+        { label: "Total over term", sort: "ascending" },
+      ]),
+    ).toBe("Total over term ascending");
+  });
+  it("is null with no sorted header or more than one", () => {
+    expect(activeSort([{ label: "A", sort: null }])).toBeNull();
+    expect(
+      activeSort([
+        { label: "A", sort: "ascending" },
+        { label: "B", sort: "descending" },
+      ]),
+    ).toBeNull();
   });
 });

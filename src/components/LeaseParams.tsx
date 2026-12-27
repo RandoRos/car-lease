@@ -32,7 +32,7 @@ export function LeaseParams() {
 
   const liveRate = effectiveInterestRate(car);
   const baseRate = car.baseRate;
-  const overridden = Math.abs(state.interestRate - liveRate) > 0.005;
+  const overridden = state.interestRateOverridden;
   const eurSource = rates.euribor3mSource || "hardcoded";
   const eurDate = rates.euribor3mUpdated || "?";
   const breakdown =

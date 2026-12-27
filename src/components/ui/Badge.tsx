@@ -11,6 +11,7 @@ export type BadgeTone =
   | "blue"
   | "purple"
   | "gray"
+  | "graySoft" // translucent gray for the dark Financial Summary ("Pole hinnatud")
   | "red";
 
 const TONES: Record<BadgeTone, string> = {
@@ -20,6 +21,7 @@ const TONES: Record<BadgeTone, string> = {
   blue: "bg-blue-100 text-blue-800",
   purple: "bg-purple-100 text-purple-800",
   gray: "bg-gray-200 text-gray-700",
+  graySoft: "bg-white/10 text-gray-300",
   red: "bg-red-100 text-red-600",
 };
 
