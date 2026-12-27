@@ -1,0 +1,45 @@
+# Typecheck, unit tests and build on every PR into main and on main itself
+# (#44). The job name `verify` is the required status check in the main
+# ruleset; renaming it un-requires the check.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Superseded PR runs are cancelled; a main run always finishes so main
+  # keeps a status.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Pinned by commit SHA (tag in the comment) so a moved tag can't change
+      # what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # engines.node is >=22.12: @vitejs/plugin-react 5 needs
+          # ^20.19 || >=22.12, and Node 20 is EOL (Vercel no longer offers
+          # it). check-latest resolves the range to the newest Node release
+          # rather than whichever matching version the runner has cached
+          # (owner on #44: latest Node only, no 22.12 floor job).
+          node-version-file: package.json
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

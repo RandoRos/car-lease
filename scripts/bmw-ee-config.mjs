@@ -18,7 +18,8 @@
 //    90 days), another reason to keep the volume low.
 //
 // Uses the locally installed Chrome over the DevTools protocol with Node's
-// built-in fetch/WebSocket: no npm dependency.
+// built-in fetch/WebSocket (helpers shared with smoke in scripts/lib/
+// chrome.mjs): no npm dependency.
 //
 // Options:
 //   --model M --variant V --codes A,B,C   build a link from codes (repeatable
@@ -30,11 +31,8 @@
 //   --max N          cap per run (default 25, at most 25)
 //
 // Exit: 0 all links read; 1 any FAIL; 2 usage error or Chrome not found.
-import { spawn, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir, platform, tmpdir } from "node:os";
-import { join } from "node:path";
+import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import {
   buildConfigureUrl,
@@ -43,9 +41,9 @@ import {
   linkProblem,
   parseSummary,
 } from "../src/domain/bmwEeSummary.ts";
+import { findChrome, launchChrome, openTab, sleep } from "./lib/chrome.mjs";
 
 const HARD_MAX = 25;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function usage(message) {
   if (message) console.error("error: " + message);
@@ -108,121 +106,15 @@ for (const link of links) {
 if (links.length > max)
   usage(`${links.length} links but --max is ${max}; split the run`);
 
-function findChrome() {
-  const candidates = [];
-  if (args.values.chrome) return args.values.chrome;
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  if (platform() === "darwin") {
-    for (const base of ["/Applications", join(homedir(), "Applications")]) {
-      candidates.push(join(base, "Google Chrome.app/Contents/MacOS/Google Chrome"));
-      candidates.push(join(base, "Chromium.app/Contents/MacOS/Chromium"));
-    }
-    return candidates.find((p) => existsSync(p));
-  }
-  for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
-    try {
-      return execFileSync("which", [name], { encoding: "utf8" }).trim() || undefined;
-    } catch {
-      // not on PATH
-    }
-  }
-  return undefined;
-}
-
-const chromePath = findChrome();
+const chromePath = findChrome(args.values.chrome);
 if (!chromePath || !existsSync(chromePath))
   usage("Chrome not found; pass --chrome PATH or set CHROME_PATH");
 
-// --- Chrome + DevTools protocol ----------------------------------------------
+// --- Chrome + DevTools protocol (scripts/lib/chrome.mjs) -----------------------
 
 let chrome;
-let profileDir;
 async function cleanup() {
-  if (chrome && chrome.exitCode === null) {
-    chrome.kill("SIGTERM");
-    await Promise.race([new Promise((r) => chrome.once("exit", r)), sleep(3000)]);
-    if (chrome.exitCode === null) chrome.kill("SIGKILL");
-  }
-  if (profileDir) await rm(profileDir, { recursive: true, force: true });
-}
-for (const sig of ["SIGINT", "SIGTERM"]) {
-  process.on(sig, async () => {
-    await cleanup();
-    process.exit(130);
-  });
-}
-
-async function startChrome() {
-  profileDir = await mkdtemp(join(tmpdir(), "bmw-ee-config-"));
-  chrome = spawn(
-    chromePath,
-    [
-      "--headless=new",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profileDir}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--window-size=1440,2000",
-      "about:blank",
-    ],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
-  return await new Promise((resolve, reject) => {
-    let buf = "";
-    const timer = setTimeout(() => reject(new Error("Chrome did not start within 20 s")), 20000);
-    chrome.stderr.on("data", (chunk) => {
-      buf += chunk;
-      const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (m) {
-        clearTimeout(timer);
-        resolve(new URL(m[1]).port);
-      }
-    });
-    chrome.once("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error(`Chrome exited (${code}) before DevTools was ready`));
-    });
-  });
-}
-
-async function openTab(port) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-  const target = await res.json();
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    ws.onopen = resolve;
-    ws.onerror = () => reject(new Error("DevTools WebSocket failed"));
-  });
-  let nextId = 0;
-  const pending = new Map();
-  ws.onmessage = (m) => {
-    const d = JSON.parse(m.data);
-    if (d.id && pending.has(d.id)) {
-      pending.get(d.id)(d);
-      pending.delete(d.id);
-    }
-  };
-  const send = (method, params = {}) =>
-    new Promise((resolve, reject) => {
-      const id = ++nextId;
-      const timer = setTimeout(() => reject(new Error(`${method} timed out`)), 15000);
-      pending.set(id, (d) => {
-        clearTimeout(timer);
-        if (d.error) reject(new Error(`${method}: ${d.error.message}`));
-        else resolve(d.result);
-      });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const evaluate = async (expression) =>
-    (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))
-      ?.result?.value;
-  const close = async () => {
-    ws.close();
-    await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`).catch(() => {});
-  };
-  await send("Page.enable");
-  await send("Runtime.enable");
-  return { send, evaluate, close };
+  if (chrome) await chrome.close();
 }
 
 // Page scripts. The summary lives in shadow DOM, so they walk shadow roots.
@@ -303,7 +195,8 @@ const results = [];
 let failed = 0;
 console.error(`${links.length} link(s), ${delay} s apart, Chrome: ${chromePath}`);
 try {
-  const port = await startChrome();
+  chrome = await launchChrome(chromePath, { profilePrefix: "bmw-ee-config-", windowSize: "1440,2000" });
+  const port = chrome.port;
   for (const [i, link] of links.entries()) {
     if (i > 0) await sleep(delay * 1000);
     const retrieved = new Date().toISOString().slice(0, 10);

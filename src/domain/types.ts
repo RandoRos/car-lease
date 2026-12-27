@@ -1,5 +1,5 @@
 // Domain types for the car-lease configurator. Derived from the data
-// contracts documented in CLAUDE.md (cars, options, tax, rates).
+// contracts documented in .kiro/steering/ (cars, options, tax, rates).
 
 export type Powertrain = "ice" | "phev" | "ev";
 export type Fuel = "petrol" | "diesel" | "phev" | "electric";

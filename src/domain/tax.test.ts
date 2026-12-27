@@ -72,10 +72,11 @@ describe("massAmount (powertrain-dependent threshold, capped)", () => {
 
 describe("computeTaxFor — verified reference cars", () => {
   // BMW X3 M50: ice, co2 177, mass 2625.
-  // CLAUDE.md: verified against the official calculator, registration €3125.
+  // Verified against the official calculator, registration €3125
+  // (.kiro/steering/domain.md).
   const x3m50 = makeCar({ powertrain: "ice", co2: 177, mass: 2625 });
 
-  it("matches the CLAUDE.md-verified X3 M50 registration (3125)", () => {
+  it("matches the verified X3 M50 registration (3125)", () => {
     expect(computeTaxFor(x3m50, taxConfig.registration)).toBe(3125);
   });
 
@@ -88,7 +89,7 @@ describe("computeTaxFor — verified reference cars", () => {
 
   it("computes the X3 30e annual tax as the config currently yields", () => {
     // NOTE: this is what the current brackets produce (base 50 + 0 CO2 +
-    // (2710-2200)*0.4 = 204 → 254). CLAUDE.md cites the official calculator
+    // (2710-2200)*0.4 = 204 → 254). The official calculator puts it
     // at €223.28 for this car, so the annual PHEV figure is a KNOWN
     // discrepancy in the pre-existing data, not the port. This test pins the
     // current behavior; revisit the annual mass rate/threshold separately.

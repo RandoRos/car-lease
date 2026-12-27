@@ -5,7 +5,7 @@ description: Add a new car or engine variant (or kasko quotes, options, image) t
 
 # Add or edit a car
 
-No issue is needed when the owner asks for this in chat and gives the source data. Work on a `data/<carId>-<slug>` branch and open a PR. See "Exception: catalogue data updates" in `.kiro/steering/workflow.md` for what counts as data.
+No issue is needed when the owner asks for this in chat and gives the source data. Work on a `data/<carId>-<slug>` branch and open a PR. See "Catalogue data updates" in `AGENTS.md` for what counts as data.
 
 
 Each **model** is one file, `src/domain/catalogue/<brand>/<modelId>.ts`, exporting `defineModel({ id, brand, model?, options, variants: [...] })`. The brand folder is the brand lowercased with spaces → `-` (`Mercedes-Benz` → `mercedes-benz`). The model holds the shared option list, keyed by option key; each entry in `variants[]` is one car (engine/trim) with its own numbers and only the ways its options differ. `expandModel()` (`catalogue/expand.ts`) turns each variant into a `Car`. `src/domain/cars.ts` imports the model files into the ordered list `catalogueModels`. Car order is model order, then `variants[]` order; it drives the picker and the default car (`activeCars[0]`).
@@ -21,7 +21,7 @@ Each **model** is one file, `src/domain/catalogue/<brand>/<modelId>.ts`, exporti
 7. Fill `source: { url, retrieved: "YYYY-MM-DD", note? }` from the official configurator or price list the figures came from. `retrieved` is the day you read them.
 8. Images. The app never hotlinks a manufacturer CDN.
    1. Paste the configurator image URL for each preset (`required`, `recommended`, `full`) into `imageSources`. Never reuse another car's image URL. Leave a preset out rather than borrowing an image.
-   2. Run `npm run images:fetch`. It downloads each new URL into `public/images/cars/<carId>/<preset>.<ext>` (`<modelId>` for model-level images); the extension comes from the bytes.
+   2. Run `npm run images:fetch`. It downloads each new URL into `public/images/cars/<carId>/<preset>.<ext>` (`<modelId>` for model-level images); the extension comes from the bytes, not the URL. Mercedes `iris.webp` URLs return AVIF or PNG; on #10 the first request for a new URL returned PNG and later ones AVIF, so if a Mercedes file lands as `.png`, delete it and rerun.
    3. Set `images.<preset>` to the path from the `OK` line. A `MISMATCH` line prints the exact value to set. Rerun until the summary says `failed 0, mismatched 0`.
    4. A `FAIL <dir> <preset>: <reason>` line (HTTP 404, `not an image (text/html)`, timeout) means the URL is dead or isn't an image. Ask the owner for a working URL; don't substitute another image.
    5. Commit the downloaded files with the car.
