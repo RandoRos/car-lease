@@ -47,7 +47,7 @@ export default defineModel({
     },
     rims19Style1060: {
       code: "3SC",
-      name: '19" Aerodynamikräder Sternspeiche 1060',
+      name: '19" aerodünaamilised veljed Star-spoke style 1060',
       price: 0,
       group: "rims",
       excludes: [...M],
@@ -64,7 +64,7 @@ export default defineModel({
     },
     rims20Style1064: {
       code: "3SG",
-      name: '20" Aerodynamikräder Fünfspeiche 1064',
+      name: '20" aerodünaamilised veljed Five-spoke style 1064',
       price: 1050,
       priceSource: "de-converted",
       group: "rims",
@@ -72,7 +72,7 @@ export default defineModel({
     },
     rims20Style1066: {
       code: "3SZ",
-      name: '20" M Aerodynamikräder Kreuzspeiche 1066 M',
+      name: '20" M aerodünaamilised veljed Cross-spoke style 1066 M',
       price: 1050,
       priceSource: "de-converted",
       group: "rims",
@@ -81,7 +81,7 @@ export default defineModel({
     },
     rims20Style1065: {
       code: "3ST",
-      name: '20" M Leichtmetallräder Kreuzspeiche 1065 M',
+      name: '20" M kergmetallveljed Cross-spoke style 1065 M',
       price: 1050,
       priceSource: "de-converted",
       group: "rims",
@@ -90,7 +90,7 @@ export default defineModel({
     },
     rims20Style1065Jet: {
       code: "3RC",
-      name: '20" M Leichtmetallräder Kreuzspeiche 1065 M Jetblack',
+      name: '20" M kergmetallveljed Cross-spoke style 1065 M Jet Black',
       price: 1410,
       priceSource: "de-converted",
       group: "rims",
@@ -99,7 +99,7 @@ export default defineModel({
     },
     rims20Style1068: {
       code: "3T7",
-      name: '20" BMW Individual Aerodynamikräder 1068 I',
+      name: '20" BMW Individual aerodünaamilised veljed style 1068 I',
       price: 1410,
       priceSource: "de-converted",
       group: "rims",
@@ -138,7 +138,7 @@ export default defineModel({
     // The price without M is unclear, so these are only offered with M.
     contemporaryBlack: {
       code: "SFI6",
-      name: "Interieurdesign Contemporary Schwarz Bicolor",
+      name: "Contemporary interior design | Black bicolour",
       price: 320,
       priceSource: "de-converted",
       group: "interior",
@@ -158,7 +158,7 @@ export default defineModel({
     },
     contemporaryCastanea: {
       code: "SFI8",
-      name: "Interieurdesign Contemporary Castanea Bicolor",
+      name: "Contemporary interior design | Castanea bicolour",
       price: 320,
       priceSource: "de-converted",
       group: "interior",
@@ -170,7 +170,7 @@ export default defineModel({
       // The interior table prints SKF3, the 4FM rule SFK3; SF… is the
       // Contemporary prefix (SFI6–8), SK… the leather one. Confirm on #36.
       code: "SFK3",
-      name: "Interieurdesign Contemporary Agave Grün Bicolor",
+      name: "Contemporary interior design | Agave Green bicolour",
       price: 320,
       priceSource: "de-converted",
       group: "interior",
@@ -180,7 +180,7 @@ export default defineModel({
     },
     individualLeatherBlack: {
       code: "SKI6",
-      name: "Interieurdesign BMW Individual mit Leder Schwarz Bicolor",
+      name: "BMW Individual interior design with leather | Black bicolour",
       price: 3110,
       priceSource: "de-converted",
       group: "interior",
@@ -189,7 +189,7 @@ export default defineModel({
     },
     individualLeatherAdelaide: {
       code: "SKJ8",
-      name: "Interieurdesign BMW Individual mit Leder Adelaide Grau Bicolor",
+      name: "BMW Individual interior design with leather | Adelaide Grey bicolour",
       price: 1910,
       priceSource: "de-converted",
       group: "interior",
@@ -215,7 +215,7 @@ export default defineModel({
     },
     individualWheel: {
       code: "2XP",
-      name: "BMW Individual Lenkrad",
+      name: "BMW Individual rool",
       price: 270,
       priceSource: "de-converted",
       group: "steeringWheel",
@@ -295,7 +295,7 @@ export default defineModel({
     },
     highwayCityAssistant: {
       code: "5BB",
-      name: "Autobahn- & City-Assistent (laufzeitbegrenzt)",
+      name: "Highway & City Assistant (limited duration)",
       price: 1830,
       priceSource: "de-converted",
       description: "Esialgu 2 aastat; BMW ConnectedDrive Store'is ka hiljem",
@@ -330,7 +330,7 @@ export default defineModel({
     },
     sunProtectionGlass: {
       code: "420",
-      name: "Sonnenschutzverglasung",
+      name: "Toonitud klaasid",
       price: 470,
       priceSource: "de-converted",
     },
@@ -342,13 +342,13 @@ export default defineModel({
     },
     towHitch: {
       code: "3AC",
-      name: "Anhängerkupplung mit elektrisch schwenkbarem Kugelkopf",
+      name: "Haakeseade elektriliselt väljapööratava kuuliga",
       price: 1200,
       priceSource: "de-converted",
     },
     rearSeatHeating: {
       code: "496",
-      name: "Sitzheizung für Fondsitze",
+      name: "Tagaistmete soojendus",
       price: 420,
       priceSource: "de-converted",
       requires: ["innovationPackage"],
