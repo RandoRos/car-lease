@@ -274,13 +274,14 @@ describe("validateCatalogue rules", () => {
   });
 
   it("group-registered: group missing from sections.ts", () => {
-    const car = withOption(makeCar("a"), 3, { group: "seats" });
+    // "seats" was the example here until #36 registered it.
+    const car = withOption(makeCar("a"), 3, { group: "notRegistered" });
     expectProblem([car], "group-registered", "a", "options[3].group");
   });
 
   it("group-registered: labelled but in no section", () => {
-    const ctx = testCtx({ groupLabels: { ...groupLabels, seats: "Istmed" } });
-    const car = withOption(makeCar("a"), 3, { group: "seats" });
+    const ctx = testCtx({ groupLabels: { ...groupLabels, notRegistered: "Label" } });
+    const car = withOption(makeCar("a"), 3, { group: "notRegistered" });
     expectProblem([car], "group-registered", "a", "options[3].group", ctx);
   });
 

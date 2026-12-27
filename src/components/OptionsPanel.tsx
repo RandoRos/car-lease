@@ -1,7 +1,14 @@
 import { useRef, type ReactNode } from "react";
 import type { Car, CarOption } from "../domain/types.ts";
 import { presets } from "../domain/presets.ts";
-import { activePreset, containedByMap } from "../domain/options.ts";
+import { activePreset } from "../domain/options.ts";
+import { noticeText, viewOf, type SelectionView } from "../domain/rules.ts";
+import {
+  groupOptionLabel,
+  hasEstimatedPrices,
+  optionState,
+  type OptionState,
+} from "../domain/optionState.ts";
 import {
   optionSectionRows,
   type OptionRow,
@@ -10,7 +17,6 @@ import {
 import { formatEUR } from "../domain/format.ts";
 import {
   selectedCar,
-  selectedOptions,
   useStore,
   useTransitionDispatch,
 } from "../store/store.tsx";
@@ -19,6 +25,7 @@ import { Button } from "./ui/Button.tsx";
 import { Badge } from "./ui/Badge.tsx";
 import { Panel } from "./ui/Panel.tsx";
 import { Select } from "./ui/Select.tsx";
+import { Notice } from "./ui/Notice.tsx";
 import { cn } from "./ui/cn.ts";
 
 function previewImage(car: Car, activePresetId: string | null): string {
@@ -50,48 +57,54 @@ const PRESET_KEY: Record<string, string> = {
   full: "3",
 };
 
+// The price column: "Sisaldub: <tier>", "+1 050,00 €" (with "Est." when
+// converted from BMW.de) or the free label.
+function PriceBadge({ option, st }: { option: CarOption; st: OptionState }) {
+  if (st.bundledBy)
+    return (
+      <Badge tone="green" size="xs" className="normal-case">
+        Sisaldub: {st.bundledBy}
+      </Badge>
+    );
+  if (st.price.price > 0)
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm text-gray-900 font-semibold whitespace-nowrap">
+        {st.estimated && (
+          <Badge tone="gray" size="xs" uppercase>
+            Est.
+          </Badge>
+        )}
+        +{formatEUR(st.price.price)}
+      </span>
+    );
+  return (
+    <Badge tone="green" size="xs" uppercase>
+      {freeLabel(option)}
+    </Badge>
+  );
+}
 function OptionRowView({
   option,
-  selectedIds,
-  containedBy,
+  view,
 }: {
   option: CarOption;
-  selectedIds: Set<string>;
-  containedBy: Record<string, string>;
+  view: SelectionView;
 }) {
   const { dispatch } = useStore();
-  const isContained = option.id in containedBy;
-  const isLocked = !!option.required || option.price === 0 || isContained;
-  const isSelected = selectedIds.has(option.id) || isContained;
-
+  const st = optionState(option, view);
+  const isContained = !!st.bundledBy;
+  const isUnavailable = !!st.disabledReason;
+  const isLocked =
+    !!option.required || option.price === 0 || isContained || isUnavailable;
+  const isSelected = view.selected.has(option.id) || isContained;
   const wrapCls =
     (isSelected
       ? "border-blue-500 bg-blue-50/30"
-      : "border-gray-100 hover:bg-gray-50") +
+      : isUnavailable
+        ? "border-gray-100 opacity-60"
+        : "border-gray-100 hover:bg-gray-50") +
     " " +
     (isLocked ? "cursor-not-allowed" : "cursor-pointer");
-
-  let badgeRight;
-  if (isContained) {
-    badgeRight = (
-      <Badge tone="green" size="xs" className="normal-case">
-        Sisaldub: {containedBy[option.id]}
-      </Badge>
-    );
-  } else if (option.price > 0) {
-    badgeRight = (
-      <span className="text-sm text-gray-900 font-semibold whitespace-nowrap">
-        +{formatEUR(option.price)}
-      </span>
-    );
-  } else {
-    badgeRight = (
-      <Badge tone="green" size="xs" uppercase>
-        {freeLabel(option)}
-      </Badge>
-    );
-  }
-
   let namePill = null;
   if (option.required) {
     namePill = (
@@ -106,7 +119,6 @@ function OptionRowView({
       </Badge>
     );
   }
-
   // One dense line (checkbox, name, pill, price) and the description as a
   // muted second line. Not a title tooltip: touch and keyboard users never
   // see those. min-h-11 keeps a 44px touch target on phones.
@@ -134,8 +146,20 @@ function OptionRowView({
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="text-sm text-gray-700 font-medium">{option.name}</span>
           {namePill}
-          <span className="ml-auto">{badgeRight}</span>
+          <span className="ml-auto">
+            <PriceBadge option={option} st={st} />
+          </span>
         </span>
+        {st.disabledReason && (
+          <span className="block mt-0.5 text-xs font-medium text-amber-700 leading-snug">
+            {st.disabledReason}
+          </span>
+        )}
+        {st.priceHint && (
+          <span className="block mt-0.5 text-xs text-gray-500 leading-snug">
+            {st.priceHint}
+          </span>
+        )}
         {option.description && (
           <span className="block mt-0.5 text-xs text-gray-500 leading-snug">
             {option.description}
@@ -145,32 +169,24 @@ function OptionRowView({
     </label>
   );
 }
-
 function GroupRowView({
   row,
-  selected,
+  view,
 }: {
   row: Extract<OptionRow, { type: "group" }>;
-  selected: CarOption[];
+  view: SelectionView;
 }) {
   const { dispatch } = useStore();
-  const chosen = selected.find((o) => o.group === row.group);
+  // The user's pick, else the tier's bundled default ("Sisaldub").
+  const chosen =
+    row.options.find((o) => view.selected.has(o.id)) ||
+    row.options.find((o) => view.fitted.has(o.id));
+  const chosenState = chosen ? optionState(chosen, view) : null;
   const wrapCls = chosen ? "border-blue-500 bg-blue-50/30" : "border-gray-100";
-
-  let priceBadge = null;
-  if (chosen) {
-    priceBadge =
-      chosen.price > 0 ? (
-        <span className="text-sm text-gray-900 font-semibold whitespace-nowrap">
-          +{formatEUR(chosen.price)}
-        </span>
-      ) : (
-        <Badge tone="green" size="xs" uppercase>
-          {freeLabel(chosen)}
-        </Badge>
-      );
-  }
-
+  // The "none" entry only stands for "no extra": a group whose default is an
+  // option (standard rims, bundled M rims) lists that option by name.
+  const hasDefault =
+    row.required || row.options.some((o) => o.price === 0 || view.fitted.has(o.id));
   return (
     <div className={cn("p-3 border rounded-lg transition-all duration-200", wrapCls)}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5">
@@ -186,7 +202,7 @@ function GroupRowView({
             </Badge>
           )}
         </span>
-        {priceBadge}
+        {chosen && chosenState && <PriceBadge option={chosen} st={chosenState} />}
       </div>
       <Select
         size="sm"
@@ -200,16 +216,21 @@ function GroupRowView({
           })
         }
       >
-        {!row.required && <option value="">{row.defaultLabel}</option>}
-        {row.options.map((opt) => (
-          <option key={opt.id} value={opt.id}>
-            {opt.name}
-            {opt.price > 0
-              ? " (+" + formatEUR(opt.price) + ")"
-              : " (" + freeLabel(opt) + ")"}
-          </option>
-        ))}
+        {!hasDefault && <option value="">{row.defaultLabel}</option>}
+        {row.options.map((opt) => {
+          const st = optionState(opt, view);
+          return (
+            <option key={opt.id} value={opt.id} disabled={!!st.disabledReason}>
+              {groupOptionLabel(opt, st)}
+            </option>
+          );
+        })}
       </Select>
+      {chosenState?.priceHint && (
+        <p className="mt-1 text-xs text-gray-500 leading-snug">
+          {chosenState.priceHint}
+        </p>
+      )}
       {chosen && chosen.description && (
         <p className="mt-1 text-xs text-gray-500 leading-snug">
           {chosen.description}
@@ -218,7 +239,6 @@ function GroupRowView({
     </div>
   );
 }
-
 function Preview({ car, active }: { car: Car; active: string | null }) {
   const { state, dispatch } = useStore();
   const previewRef = useRef<HTMLDivElement>(null);
@@ -329,11 +349,14 @@ function SectionView({
 }
 
 export function OptionsPanel() {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const transitionDispatch = useTransitionDispatch();
   const car = selectedCar(state);
-  const selected = selectedOptions(state);
-  const containedBy = containedByMap(car, selected);
+  const view = viewOf(car, state.selectedOptionIds);
+  const notice =
+    state.selectionNotice && state.selectionNotice.carId === car.id
+      ? noticeText(car, state.selectionNotice.change)
+      : null;
   const active = activePreset(car, state.selectedOptionIds, presets);
   const sections = optionSectionRows(car);
   const noOptions = !car.options || car.options.length === 0;
@@ -345,14 +368,9 @@ export function OptionsPanel() {
   const renderRows = (section: SectionWithRows) =>
     section.rows.map((row) =>
       row.type === "option" ? (
-        <OptionRowView
-          key={row.key}
-          option={row.option}
-          selectedIds={state.selectedOptionIds}
-          containedBy={containedBy}
-        />
+        <OptionRowView key={row.key} option={row.option} view={view} />
       ) : (
-        <GroupRowView key={row.key} row={row} selected={selected} />
+        <GroupRowView key={row.key} row={row} view={view} />
       ),
     );
 
@@ -376,6 +394,19 @@ export function OptionsPanel() {
 
   return (
     <Panel step={2} title="Configure Options" actions={presetButtons}>
+      <Notice
+        message={notice}
+        onDismiss={() => dispatch({ type: "dismissNotice" })}
+        className={notice ? "mb-3" : undefined}
+      />
+      {hasEstimatedPrices(car) && (
+        <p className="mb-3 text-xs text-gray-500 flex items-center gap-1.5">
+          <Badge tone="gray" size="xs" uppercase>
+            Est.
+          </Badge>
+          = BMW.de hinnakirjast arvestatud (19% → 24% km), täpsusta edasimüüjaga
+        </p>
+      )}
       <div
         className={cn(
           "grid grid-cols-1 gap-4 items-start",
