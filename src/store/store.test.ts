@@ -1,8 +1,18 @@
-import { describe, expect, it, vi } from "vitest";
-import { initialState, reducer, selectedOptions, type AppState } from "./store.tsx";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  initialState,
+  reducer,
+  selectedAllIn,
+  selectedCar,
+  selectedComparison,
+  selectedOptions,
+  type AppState,
+} from "./store.tsx";
 import { defaultCurrentCar } from "../domain/currentCar.ts";
 import { activeCars } from "../domain/cars.ts";
-import { effectiveInterestRate } from "../domain/rates.ts";
+import { effectiveInterestRate, rates } from "../domain/rates.ts";
+import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
+import { taxConfig } from "../domain/taxConfig.ts";
 // Two synthetic variants of one model file, appended after the real catalogue
 // so activeCars[0] (the default car) is unchanged. The real X3 pair can't be
 // used: it is disabled. Built through expandModel like the catalogue.
@@ -294,5 +304,106 @@ describe("option rules in the reducer (#36)", () => {
     let s = reducer(onRuled(), { type: "setBaselineField", key: "monthlyPayment", value: 450 });
     s = reducer(s, { type: "setGroupOption", group: "pack", optionId: id("mSport") });
     expect(reducer(s, { type: "reset" }).currentCar.monthlyPayment).toBe(450);
+  });
+});
+
+describe("interestRateOverridden (#40)", () => {
+  const { low, high } = variants;
+  const savedEuribor = rates.euribor3m;
+  afterEach(() => {
+    rates.euribor3m = savedEuribor;
+  });
+  const onLow = () => reducer(initialState(), { type: "selectCar", carId: low.id });
+  const setRate = (s: AppState, value: number) =>
+    reducer(s, { type: "setParam", key: "interestRate", value });
+
+  it("starts false", () => {
+    expect(initialState().interestRateOverridden).toBe(false);
+    expect(onLow().interestRateOverridden).toBe(false);
+  });
+
+  it("setParam sets it off the live rate and clears it back on the live rate", () => {
+    let s = setRate(onLow(), 5.5);
+    expect(s.interestRate).toBe(5.5);
+    expect(s.interestRateOverridden).toBe(true);
+    s = setRate(s, effectiveInterestRate(low));
+    expect(s.interestRateOverridden).toBe(false);
+    // Within the "Reset to live" tolerance (0.005) counts as live.
+    s = setRate(s, effectiveInterestRate(low) + 0.004);
+    expect(s.interestRateOverridden).toBe(false);
+    // Other params don't touch it.
+    s = reducer(setRate(s, 5.5), { type: "setParam", key: "leaseTerm", value: 48 });
+    expect(s.interestRateOverridden).toBe(true);
+  });
+
+  it("resetInterestRate, selectCar and reset clear it and snap the rate", () => {
+    const over = setRate(onLow(), 5.5);
+    const r1 = reducer(over, { type: "resetInterestRate" });
+    expect(r1).toMatchObject({ interestRateOverridden: false, interestRate: effectiveInterestRate(low) });
+    const r2 = reducer(over, { type: "selectCar", carId: high.id });
+    expect(r2).toMatchObject({ interestRateOverridden: false, interestRate: effectiveInterestRate(high) });
+    const r3 = reducer(over, { type: "reset" });
+    expect(r3).toMatchObject({
+      interestRateOverridden: false,
+      interestRate: effectiveInterestRate(activeCars[0]),
+    });
+  });
+
+  it("ratesChanged keeps an override and snaps a live rate", () => {
+    const over = setRate(onLow(), 5.5);
+    const live = onLow();
+    rates.euribor3m = savedEuribor + 0.4;
+    const a = reducer(over, { type: "ratesChanged" });
+    expect(a.interestRate).toBe(5.5);
+    expect(a.interestRateOverridden).toBe(true);
+    expect(a.ratesVersion).toBe(over.ratesVersion + 1);
+    const b = reducer(live, { type: "ratesChanged" });
+    expect(b.interestRate).toBe(effectiveInterestRate(low));
+    expect(b.interestRate).not.toBe(live.interestRate);
+    expect(b.interestRateOverridden).toBe(false);
+  });
+});
+
+describe("selectedAllIn / selectedComparison (#40)", () => {
+  const { low } = variants;
+
+  it("selectedAllIn's lease is the summary's old lease figure, for the default car and an edited build", () => {
+    let s = initialState();
+    const check = (st: AppState) => {
+      const old = leaseBreakdown(totalPrice(selectedCar(st), selectedOptions(st), taxConfig), st);
+      const fin = selectedAllIn(st);
+      expect(fin.lease).toBe(old.monthly);
+      expect(fin.downpayment).toBe(old.downpayment);
+      expect(fin.interestRate).toBe(st.interestRate);
+    };
+    check(s);
+    s = reducer(s, { type: "selectCar", carId: low.id });
+    s = reducer(s, { type: "toggleOption", optionId: "test_x_low#towBar", checked: true });
+    s = reducer(s, { type: "setParam", key: "interestRate", value: 5.5 });
+    check(s);
+    expect(selectedAllIn(s).optionsPrice).toBe(800);
+  });
+
+  it("a car with no insurance quotes is compared on lease + Aastamaks only", () => {
+    const s = reducer(initialState(), { type: "selectCar", carId: low.id });
+    const fin = selectedAllIn(s);
+    const cmp = selectedComparison(s);
+    expect(fin.insurance.known).toBe(false);
+    expect(fin.insurance.annual).toBe(0);
+    // Baseline: 618 lease + 245 / 12 tax; its 149.52 MTPL and 57.10 kasko are
+    // left out because the configured side has neither.
+    expect(cmp.current).toBeCloseTo(618 + 245 / 12, 9);
+    expect(cmp.delta).toBeCloseTo(fin.allIn - (618 + 245 / 12), 9);
+    expect(cmp.excludes).toMatchObject({ mtpl: true, kasko: true });
+  });
+
+  it("the default car's delta leaves out only the parts it lacks", () => {
+    const s = initialState();
+    const ins = selectedAllIn(s).insurance;
+    const cmp = selectedComparison(s);
+    const expectedCurrent =
+      618 + (245 + (ins.mtplKnown ? 149.52 : 0) + (ins.kaskoKnown ? 57.1 * 12 : 0)) / 12;
+    expect(cmp.current).toBeCloseTo(expectedCurrent, 9);
+    expect(cmp.delta).toBeCloseTo(selectedAllIn(s).allIn - expectedCurrent, 9);
   });
 });

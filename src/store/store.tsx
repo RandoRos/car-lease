@@ -18,6 +18,9 @@ import {
   type SelectionChange,
 } from "../domain/rules.ts";
 import { refreshEuribor } from "../domain/ratesFetch.ts";
+import { monthlyAllIn, type AllIn } from "../domain/pricing.ts";
+import { compareToCurrent, type AllInComparison } from "../domain/tco.ts";
+import { taxConfig } from "../domain/taxConfig.ts";
 import { defaultCurrentCar } from "../domain/currentCar.ts";
 import {
   BASELINE_STORAGE_KEY,
@@ -36,6 +39,10 @@ export interface AppState {
   failedImages: Record<string, boolean>;
   downpaymentPercent: number;
   interestRate: number;
+  /** The user moved the rate slider off the live rate. While false,
+   * interestRate === effectiveInterestRate(selectedCar(state)) and every
+   * comparison row uses its own car's live rate (#40). */
+  interestRateOverridden: boolean;
   residualPercent: number;
   leaseTerm: number;
   /** Bumped whenever the live EURIBOR value changes so views re-derive. */
@@ -69,6 +76,20 @@ export function selectedOptions(state: AppState) {
   return car.options.filter((o) => state.selectedOptionIds.has(o.id));
 }
 
+/** Percentage points within which the slider counts as "on the live rate". */
+export const RATE_TOLERANCE = 0.005;
+
+/** The selected build's numbers: the Financial Summary, TCO, mobile bar and
+ * the comparison's pinned row all read this one value (#40). */
+export function selectedAllIn(state: AppState): AllIn {
+  return monthlyAllIn(selectedCar(state), selectedOptions(state), state, taxConfig);
+}
+
+/** The selected build vs the current car: the one "vs current" delta. */
+export function selectedComparison(state: AppState): AllInComparison {
+  return compareToCurrent(selectedAllIn(state), state.currentCar);
+}
+
 function idsForPreset(car: Car, presetId: string): Set<string> {
   const preset = presets.find((p) => p.id === presetId);
   if (!preset) return new Set();
@@ -84,6 +105,7 @@ export function initialState(): AppState {
     failedImages: {},
     downpaymentPercent: 10,
     interestRate: effectiveInterestRate(car),
+    interestRateOverridden: false,
     residualPercent: 40,
     leaseTerm: 60,
     ratesVersion: 0,
@@ -130,6 +152,7 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         selectedCarId: car.id,
         interestRate: effectiveInterestRate(car),
+        interestRateOverridden: false,
         selectedOptionIds: next.ids,
         selectionNotice: noticeFor(car.id, next.change),
       };
@@ -177,9 +200,23 @@ export function reducer(state: AppState, action: Action): AppState {
     case "dismissNotice":
       return state.selectionNotice ? { ...state, selectionNotice: null } : state;
     case "setParam":
+      if (action.key === "interestRate") {
+        // Same tolerance as "Reset to live", so dragging back onto the live
+        // rate ends the what-if.
+        const live = effectiveInterestRate(selectedCar(state));
+        return {
+          ...state,
+          interestRate: action.value,
+          interestRateOverridden: Math.abs(action.value - live) > RATE_TOLERANCE,
+        };
+      }
       return { ...state, [action.key]: action.value };
     case "resetInterestRate":
-      return { ...state, interestRate: effectiveInterestRate(selectedCar(state)) };
+      return {
+        ...state,
+        interestRate: effectiveInterestRate(selectedCar(state)),
+        interestRateOverridden: false,
+      };
     case "reset":
       // The baseline is the user's real-world numbers, persisted across
       // sessions; a single unmodified R keystroke must not wipe it. Only the
@@ -193,11 +230,14 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
     case "ratesChanged":
-      // EURIBOR moved: re-derive the current car's interest rate and bump the
-      // version so rate-dependent views recompute.
+      // EURIBOR moved: re-derive the current car's interest rate unless the
+      // user set one (that what-if used to be silently discarded), and bump
+      // the version so rate-dependent views recompute.
       return {
         ...state,
-        interestRate: effectiveInterestRate(selectedCar(state)),
+        interestRate: state.interestRateOverridden
+          ? state.interestRate
+          : effectiveInterestRate(selectedCar(state)),
         ratesVersion: state.ratesVersion + 1,
       };
     case "setBaselineField":
