@@ -11,7 +11,12 @@ import { cars, activeCars } from "../domain/cars.ts";
 import { presets } from "../domain/presets.ts";
 import { effectiveInterestRate, rates } from "../domain/rates.ts";
 import { optionsForPreset } from "../domain/options.ts";
-import { selectionAfterCarSwitch } from "../domain/models.ts";
+import { selectionAfterCarSwitchWithChange } from "../domain/models.ts";
+import {
+  applyGroupPick,
+  applyToggle,
+  type SelectionChange,
+} from "../domain/rules.ts";
 import { refreshEuribor } from "../domain/ratesFetch.ts";
 import { defaultCurrentCar } from "../domain/currentCar.ts";
 import {
@@ -37,6 +42,18 @@ export interface AppState {
   ratesVersion: number;
   /** "What I pay today" baseline, user-editable and persisted per browser. */
   currentCar: CurrentCar;
+  /** What the last option or car change took out of the user's selection
+   * because of an option rule (#36), for the swap notice. null when nothing
+   * was taken out; cleared by the next option, preset, car or reset action
+   * and by dismissing it. */
+  selectionNotice: SelectionNotice | null;
+}
+export interface SelectionNotice {
+  carId: string;
+  change: SelectionChange;
+}
+function noticeFor(carId: string, change: SelectionChange): SelectionNotice | null {
+  return change.removed.length ? { carId, change } : null;
 }
 
 export function selectedCar(state: AppState): Car {
@@ -73,6 +90,7 @@ export function initialState(): AppState {
     // Storage-free on purpose: `reset` and any future URL hydration build on
     // this. The persisted baseline is layered on in the useReducer initializer.
     currentCar: { ...defaultCurrentCar },
+    selectionNotice: null,
   };
 }
 
@@ -89,7 +107,8 @@ export type Action =
   | { type: "setImageFailed"; src: string }
   | { type: "ratesChanged" }
   | { type: "setBaselineField"; key: BaselineField; value: number }
-  | { type: "resetBaseline" };
+  | { type: "resetBaseline" }
+  | { type: "dismissNotice" };
 
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
@@ -102,41 +121,61 @@ export function reducer(state: AppState, action: Action): AppState {
       // Every entry point (variant dropdown, comparison row) goes through
       // here, so switching to a sibling variant keeps the user's choices
       // the same way everywhere (#8).
+      const next = selectionAfterCarSwitchWithChange(
+        from,
+        car,
+        state.selectedOptionIds,
+      );
       return {
         ...state,
         selectedCarId: car.id,
         interestRate: effectiveInterestRate(car),
-        selectedOptionIds: selectionAfterCarSwitch(
-          from,
-          car,
-          state.selectedOptionIds,
-        ),
+        selectedOptionIds: next.ids,
+        selectionNotice: noticeFor(car.id, next.change),
       };
     }
     case "applyPreset": {
       const car = selectedCar(state);
-      return { ...state, selectedOptionIds: idsForPreset(car, action.presetId) };
+      return {
+        ...state,
+        selectedOptionIds: idsForPreset(car, action.presetId),
+        selectionNotice: null,
+      };
     }
     case "setComparePreset":
       return { ...state, comparePreset: action.presetId };
     case "toggleOption": {
-      const ids = new Set(state.selectedOptionIds);
-      if (action.checked) ids.add(action.optionId);
-      else ids.delete(action.optionId);
-      return { ...state, selectedOptionIds: ids };
+      // Through the option rules: a pick that conflicts with the user's
+      // other picks swaps them out, and the notice says what went.
+      const car = selectedCar(state);
+      const next = applyToggle(
+        car,
+        state.selectedOptionIds,
+        action.optionId,
+        action.checked,
+      );
+      return {
+        ...state,
+        selectedOptionIds: next.ids,
+        selectionNotice: noticeFor(car.id, next.change),
+      };
     }
     case "setGroupOption": {
       const car = selectedCar(state);
-      const groupOptions = (car.options || []).filter(
-        (o) => o.group === action.group,
+      const next = applyGroupPick(
+        car,
+        state.selectedOptionIds,
+        action.group,
+        action.optionId,
       );
-      let chosen = groupOptions.find((o) => o.id === action.optionId);
-      if (!chosen) chosen = groupOptions.find((o) => o.required);
-      const ids = new Set(state.selectedOptionIds);
-      for (const o of groupOptions) ids.delete(o.id);
-      if (chosen) ids.add(chosen.id);
-      return { ...state, selectedOptionIds: ids };
+      return {
+        ...state,
+        selectedOptionIds: next.ids,
+        selectionNotice: noticeFor(car.id, next.change),
+      };
     }
+    case "dismissNotice":
+      return state.selectionNotice ? { ...state, selectionNotice: null } : state;
     case "setParam":
       return { ...state, [action.key]: action.value };
     case "resetInterestRate":
