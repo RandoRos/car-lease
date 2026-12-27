@@ -9,6 +9,7 @@ import {
   modelsByBrand,
   modelsFor,
   selectionAfterCarSwitch,
+  selectionAfterCarSwitchWithChange,
   shownVariant,
   variantLabel,
   variantOptionLabel,
@@ -347,15 +348,15 @@ describe("carryOverSelection", () => {
       sel(low, "Heated wheel", "Sport pack", "Metallic"),
     );
     expect(names(high, result)).toEqual(["Metallic", "Heated wheel", "Sport pack"]);
-    expect(totalOptionsPrice(picked(high, result))).toBe(1000);
+    expect(totalOptionsPrice(high, picked(high, result))).toBe(1000);
   });
 
   it("keeps a choice bundled by a locked tier on the new variant without charging it", () => {
     // Sunroof is paid on low; high's included Sport pack contains it.
     const result = carryOverSelection(low, high, sel(low, "Sunroof"));
     const chosen = picked(high, result);
-    expect(containedByMap(chosen)[idOf(high, "Sunroof")]).toBe("Sport pack");
-    expect(totalOptionsPrice(chosen)).toBe(1000); // Metallic only
+    expect(containedByMap(high, chosen)[idOf(high, "Sunroof")]).toBe("Sport pack");
+    expect(totalOptionsPrice(high, chosen)).toBe(1000); // Metallic only
   });
 
   it("keeps a choice bundled by a carried paid tier without charging it twice", () => {
@@ -366,9 +367,9 @@ describe("carryOverSelection", () => {
     );
     const chosen = picked(high, result);
     expect(names(high, result)).toContain("Tow bar");
-    expect(containedByMap(chosen)[idOf(high, "Tow bar")]).toBe("Comfort pack");
+    expect(containedByMap(high, chosen)[idOf(high, "Tow bar")]).toBe("Comfort pack");
     // Metallic 1000 + Comfort pack 2000; Tow bar (900) is not charged.
-    expect(totalOptionsPrice(chosen)).toBe(3000);
+    expect(totalOptionsPrice(high, chosen)).toBe(3000);
   });
 
   it("drops a choice the new variant doesn't offer", () => {
@@ -436,5 +437,69 @@ describe("selectionAfterCarSwitch", () => {
   });
   it("resets to the required preset when re-selecting the same car", () => {
     expect(names(a, selectionAfterCarSwitch(a, a, chosen))).toEqual(["Mats"]);
+  });
+});
+describe("carry-over with option rules (#36)", () => {
+  const ruled = defineModel({
+    id: "ruled",
+    brand: "Brand",
+    model: "Ruled",
+    options: {
+      sport: { name: "Sport", price: 3000 },
+      susp: { name: "Adaptive", price: 900, requires: ["sport"] },
+      rims19: { name: "19", price: 0, group: "rims" },
+      rims21: { name: "21", price: 2000, group: "rims", requires: ["susp"] },
+    },
+    variants: [
+      {
+        id: "r1",
+        name: "Ruled 1",
+        basePrice: 60000,
+        discount: 0,
+        powertrain: "ev",
+        fuel: "electric",
+        co2: 0,
+        mass: 2500,
+        powerKw: 200,
+        options: { sport: "required" },
+      },
+      {
+        id: "r2",
+        name: "Ruled 2",
+        basePrice: 70000,
+        discount: 0,
+        powertrain: "ev",
+        fuel: "electric",
+        co2: 0,
+        mass: 2500,
+        powerKw: 300,
+        // No Sport here, so its adaptive suspension and 21" rims can't stay.
+        options: { sport: "unavailable" },
+      },
+    ],
+  });
+  const [r1, r2] = expandModel(ruled);
+  it("expands r2's adaptive suspension with an emptied requirement", () => {
+    // The real catalogue would mark it unavailable (requires-satisfiable);
+    // here it shows that carry-over still drops what can't be fitted.
+    expect(r2.options!.find((o) => o.key === "susp")!.requires).toEqual([[]]);
+  });
+  it("drops a carried pick whose requirement the target lacks, and reports it", () => {
+    const from = new Set(["r1#sport", "r1#susp", "r1#rims21"]);
+    const r = selectionAfterCarSwitchWithChange(r1, r2, from);
+    expect([...r.ids].sort()).toEqual(["r2#rims19"]);
+    expect(r.change.removed).toEqual([
+      { id: "r2#susp", reason: { kind: "requires", anyOf: [] } },
+      { id: "r2#rims21", reason: { kind: "requires", anyOf: ["r2#susp"] } },
+    ]);
+    expect(r.change.added).toEqual([{ id: "r2#rims19" }]);
+    expect(carryOverSelection(r1, r2, from)).toEqual(r.ids);
+  });
+  it("keeps carried picks the target can fit, with no change to report", () => {
+    const from = new Set(["r1#sport", "r1#susp", "r1#rims21"]);
+    const r = selectionAfterCarSwitchWithChange(r2, r1, new Set(["r2#rims19"]));
+    expect([...r.ids].sort()).toEqual(["r1#rims19", "r1#sport"]);
+    expect(r.change).toEqual({ removed: [], added: [] });
+    expect([...carryOverSelection(r1, r1, from)].sort()).toEqual(["r1#rims21", "r1#sport", "r1#susp"]);
   });
 });

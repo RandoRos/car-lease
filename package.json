@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
-    "images:fetch": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/fetch-images.mjs"
+    "images:fetch": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/fetch-images.mjs",
+    "bmw:ee": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/bmw-ee-config.mjs"
   },
   "dependencies": {
     "react": "^19.3.0",

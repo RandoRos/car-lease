@@ -64,12 +64,35 @@ const variants = await vi.hoisted(async () => {
       variants: [{ id: "test_twin", name: "Test twin", ...numbers, baseRate: 1.5 }],
     }),
   );
-  return { low, high, twin };
+  // Option rules (#36): M Sport is optional here, so picking it swaps the
+  // standard rims out for the package rims.
+  const [ruled] = expandModel(
+    defineModel({
+      id: "test_rules",
+      brand: "Test Brand",
+      options: {
+        mSport: { name: "M sportpakett", price: 3960, group: "pack", contains: ["rimsM"] },
+        rimsStd: { name: "19 standard", price: 0, group: "rims", excludes: ["mSport"] },
+        rimsM: { name: "19 M", price: 0, group: "rims", requires: ["mSport"] },
+        adaptive: { name: "Adaptive M", price: 890, requires: ["mSport"] },
+      },
+      variants: [
+        {
+          id: "test_rules",
+          name: "Test rules",
+          ...numbers,
+          baseRate: 1.5,
+          options: { rimsStd: "included" },
+        },
+      ],
+    }),
+  );
+  return { low, high, twin, ruled };
 });
 
 vi.mock("../domain/cars.ts", async (importOriginal) => {
   const real = await importOriginal<typeof import("../domain/cars.ts")>();
-  const extra = [variants.low, variants.high, variants.twin];
+  const extra = [variants.low, variants.high, variants.twin, variants.ruled];
   return {
     ...real,
     cars: [...real.cars, ...extra],
@@ -219,5 +242,57 @@ describe("setGroupOption", () => {
     let s = reducer(onTwin(), { type: "setGroupOption", group: "rims", optionId: second.id });
     s = reducer(s, { type: "setGroupOption", group: "rims", optionId: "" });
     expect(s.selectedOptionIds.size).toBe(0);
+  });
+});
+describe("option rules in the reducer (#36)", () => {
+  const { ruled } = variants;
+  const id = (key: string) => ruled.id + "#" + key;
+  const onRuled = () => reducer(initialState(), { type: "selectCar", carId: ruled.id });
+  it("starts on the standard rims with no notice", () => {
+    const s = onRuled();
+    expect([...s.selectedOptionIds]).toEqual([id("rimsStd")]);
+    expect(s.selectionNotice).toBeNull();
+  });
+  it("setGroupOption swaps the standard rims for the package rims and sets the notice", () => {
+    const s = reducer(onRuled(), { type: "setGroupOption", group: "pack", optionId: id("mSport") });
+    expect([...s.selectedOptionIds]).toEqual([id("mSport")]);
+    expect(s.selectionNotice).toEqual({
+      carId: ruled.id,
+      change: {
+        removed: [{ id: id("rimsStd"), reason: { kind: "excludedBy", id: id("mSport") } }],
+        added: [{ id: id("rimsM") }],
+      },
+    });
+  });
+  it("toggleOption goes through the rules: M Sport off drops Adaptive M", () => {
+    let s = reducer(onRuled(), { type: "setGroupOption", group: "pack", optionId: id("mSport") });
+    s = reducer(s, { type: "toggleOption", optionId: id("adaptive"), checked: true });
+    expect(s.selectionNotice).toBeNull();
+    s = reducer(s, { type: "setGroupOption", group: "pack", optionId: "" });
+    expect([...s.selectedOptionIds].sort()).toEqual([id("rimsStd")]);
+    expect(s.selectionNotice?.change.removed).toEqual([
+      { id: id("adaptive"), reason: { kind: "requires", anyOf: [id("mSport")] } },
+    ]);
+  });
+  it("dismissNotice, applyPreset, reset and the next option action clear the notice", () => {
+    const withNotice = () =>
+      reducer(onRuled(), { type: "setGroupOption", group: "pack", optionId: id("mSport") });
+    expect(withNotice().selectionNotice).not.toBeNull();
+    expect(reducer(withNotice(), { type: "dismissNotice" }).selectionNotice).toBeNull();
+    expect(reducer(withNotice(), { type: "applyPreset", presetId: "full" }).selectionNotice).toBeNull();
+    expect(reducer(withNotice(), { type: "reset" }).selectionNotice).toBeNull();
+    expect(
+      reducer(withNotice(), { type: "toggleOption", optionId: id("adaptive"), checked: true })
+        .selectionNotice,
+    ).toBeNull();
+    // A slider doesn't touch it.
+    expect(
+      reducer(withNotice(), { type: "setParam", key: "leaseTerm", value: 48 }).selectionNotice,
+    ).not.toBeNull();
+  });
+  it("reset keeps the baseline", () => {
+    let s = reducer(onRuled(), { type: "setBaselineField", key: "monthlyPayment", value: 450 });
+    s = reducer(s, { type: "setGroupOption", group: "pack", optionId: id("mSport") });
+    expect(reducer(s, { type: "reset" }).currentCar.monthlyPayment).toBe(450);
   });
 });

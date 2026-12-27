@@ -15,6 +15,7 @@ Single-page browser app that lets a buyer configure a car, tweak lease terms, an
 - `npm install`, then `npm run dev` (Vite dev server). It no longer opens from `file://` — it needs the dev server or a built `dist/`.
 - `npm run build` → typecheck (`tsc -b`) + Vite build to `dist/`. `npm run preview` serves the build.
 - `npm test` → Vitest (unit tests for the domain layer). `npm run typecheck` → `tsc -b --noEmit`.
+- `npm run bmw:ee -- <configure.bmw.ee link> …` → dev-only, **on the owner's request only**, never in CI/tests/app: reads configurator summaries (codes, EE prices, totals, images) one page at a time, max 25 per run. See the add-car skill.
 - `npm run images:fetch [-- --force]` → downloads car preview images from `imageSources` into `public/images/cars/` (see "Car images" below). Only needed when adding or changing an image; the files are committed.
 
 ## Layout
@@ -23,6 +24,7 @@ Single-page browser app that lets a buyer configure a car, tweak lease terms, an
 index.html            Vite entry (mounts #root)
 scripts/
   fetch-images.mjs    npm run images:fetch — IO glue around domain/imageFiles.ts
+  bmw-ee-config.mjs   npm run bmw:ee — dev-only configure.bmw.ee reader (Chrome over CDP), IO glue around domain/bmwEeSummary.ts
 public/images/cars/<carId>/<preset>.<ext>   Downloaded preview images (committed; <modelId>/ for model-level images)
 src/
   main.tsx            React root + imports index.css
@@ -35,7 +37,11 @@ src/
     tax.ts            Marginal CO2 brackets + powertrain mass thresholds
     taxConfig.ts      Estonia tax constants (registration + annual)
     pricing.ts        Lease math (money-factor), financialsFor()
-    options.ts        Preset selection, contains-bundling, activePreset
+    options.ts        Preset selection, effective option totals, activePreset
+    rules.ts          Option rules (#36): fitted set, effectivePrice, availability, normalizeSelection, applyToggle/applyGroupPick, notice text
+    optionState.ts    Per-option display state for the panel (effective price, Est., hint, disabled reason)
+    priceConvert.ts   deToEe(): BMW.de price → EE estimate (19% → 24% VAT, up to 10 €)
+    bmwEeSummary.ts   Pure parser/report for configure.bmw.ee summary pages (used by bmw:ee)
     sections.ts       Option group labels + section bucketing (rows)
     format.ts         Estonian EUR / delta formatting
     fuels.ts          Fuel badge labels + inline SVG icons
@@ -54,7 +60,8 @@ src/
       _template.ts    Every model / variant / option field with unit + where to find it (not imported)
       validate.ts     Pure validateModels(models, ctx) + validateCatalogue(cars, ctx) — catalogue rules
       __fixtures__/   Pinned car order + option id→name pairs
-    *.test.ts         Vitest suites (tax, pricing, insurance, options, rates, catalogue)
+    __fixtures__/     Main-branch preset prices (pre-#36 guard) + trimmed configurator summaries
+    *.test.ts         Vitest suites (tax, pricing, insurance, options, rules, rates, catalogue, bmwI3, …)
   components/         One .tsx per UI region (JSX)
     ui/               Local presentational primitives (no deps, no Radix)
       cn.ts           Tiny className joiner
@@ -64,6 +71,7 @@ src/
       Select.tsx      Styled <select> (size md/sm)
       Panel.tsx       Section card + step heading (Panel), and CollapsiblePanel (TCO)
       LiftCard.tsx    Selectable lift-on-hover card (density default/compact)
+      Notice.tsx      Sentence-length dismissible notice with a persistent aria-live region (option swaps)
 ```
 
 ### Architecture
@@ -71,11 +79,11 @@ src/
 - **`src/domain/` is pure and React-free** — plain TS functions + typed data. It's the app's value and the unit-tested part (`tax.test.ts`, `pricing.test.ts`, `catalogue.test.ts`, …). Prefer adding logic here, not in components.
 - **`src/components/` is the view** — each region is a component that reads state via `useStore()` and renders JSX. JSX escapes text by default, so there's no manual `esc()` anymore.
 - **`src/components/ui/` holds local presentational primitives** — `Button` (pill/outline), `Badge` (tone-based pill labels), `Field` (slider label+control+hint), `Select`, `Panel` / `CollapsiblePanel` (section card + heading), `LiftCard`, and the `cn()` joiner. Plain local components, **no Radix / shadcn / runtime deps**. Reuse these for any new button, pill label, or labelled control instead of hand-rolling Tailwind class strings; add a tone/variant here rather than a one-off className. (shadcn was considered and deliberately skipped — the app has ~5 reusable primitives and doesn't warrant the Radix footprint.)
-- **`src/store/store.tsx` is the single store** — a `useReducer` behind **two** contexts: `StateContext` (changes every update) and `DispatchContext` (stable, never changes). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components (buttons — they never re-render on state changes), and `useStore()` = both, for components that need each. The reducer owns every state transition; components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `setParam`, `reset`, …). Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options. Prefer `useDispatch()` alone in pure-button components (Header, ModelPicker's cards) so they don't subscribe to state.
+- **`src/store/store.tsx` is the single store** — a `useReducer` behind **two** contexts: `StateContext` (changes every update) and `DispatchContext` (stable, never changes). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components (buttons — they never re-render on state changes), and `useStore()` = both, for components that need each. The reducer owns every state transition; components dispatch typed `Action`s (`selectCar`, `applyPreset`, `toggleOption`, `setGroupOption`, `dismissNotice`, `setParam`, `reset`, …). Helpers `selectedCar(state)` / `selectedOptions(state)` derive the current car and its selected options. Prefer `useDispatch()` alone in pure-button components (Header, ModelPicker's cards) so they don't subscribe to state.
 
 ### State shape (`AppState`)
 
-`selectedCarId`, `selectedOptionIds: Set<string>`, `comparePreset`, `failedImages`, `downpaymentPercent`, `interestRate`, `residualPercent`, `leaseTerm`, `ratesVersion` (bumped when the live EURIBOR changes so rate-dependent views re-derive), and `currentCar` (the user-editable baseline, see below).
+`selectedCarId`, `selectedOptionIds: Set<string>`, `comparePreset`, `failedImages`, `downpaymentPercent`, `interestRate`, `residualPercent`, `leaseTerm`, `ratesVersion` (bumped when the live EURIBOR changes so rate-dependent views re-derive), `currentCar` (the user-editable baseline, see below), and `selectionNotice` (`{ carId, change } | null`: what the last option or car change took out because of an option rule; shown as the swap notice, cleared by the next option/preset/car/reset action or `dismissNotice`).
 
 - Global hotkeys live in a `StoreProvider` effect: `1`/`2`/`3` apply presets, `R` resets the configuration. `reset` (R and the Header button) **keeps `currentCar`**; only the baseline form's own Reset (`resetBaseline`) restores the defaults. Guarded so typing in an input / dragging a range doesn't hijack keys.
 - Selecting a car snaps `interestRate` to that car's `effectiveInterestRate` (dealer spread + EURIBOR); the interest slider is still a free what-if override, and a "Reset to live" affordance shows when the value diverges.
@@ -151,10 +159,19 @@ Preview image cropping: `cropWidth` (number percent or CSS width; >100 zooms/cro
   contains?,    // ["otherKey", ...] — bundled; render "Sisaldub: <tier>", don't double-charge
   description?,
   section?,     // explicit section override (rarely needed)
+  // Rules (#36), all keys of the same model:
+  priceSource?, // "ee-config" | "ee-offer" | "de-converted" ("Est." badge); unset = pre-#36, shown exact
+  priceWith?,   // { mSport: 110 } or { mSport: { price, priceSource } } — price while that option is fitted; lowest wins
+  includedWith?,// ["mSportPro"] — free while fitted, still the user's choice (not auto-fitted)
+  requires?,    // ["a","b"] = any one; [["a","b"],["c"]] = one of each ("Nur in Verbindung mit")
+  excludes?,    // ["a"] — can't be fitted together, checked both ways ("Nicht in Verbindung mit")
+  hidden?,      // true — curation: hidden on every variant, key/id kept reserved
 }
 // Expanded CarOption adds: id "<carId>#<key>", key, standard? (variant "included"),
-// and contains holds option ids of the same car.
+// and contains / includedWith / excludes hold ids, requires is id[][] (clauses),
+// priceWith is { id, price, priceSource? }[].
 ```
+**Option rules (`src/domain/rules.ts`).** *Selected* = `state.selectedOptionIds`; *fitted* = selected + the `contains` of selected tiers, minus contents replaced by a same-group pick (user's rims replace the package rims) and contents that clash with a selected option or lose a requirement (bundled options always yield, so results don't depend on pick order). `effectivePrice`: bundled 0 > `includedWith` fitted 0 > lowest matching `priceWith` > `price`. `availability`: disabled ("Nõuab: …" / "Ei sobi: …") when a `requires` clause isn't fitted or it clashes with a **dealer-required** option; a clash with the user's own picks swaps them out instead. `normalizeSelection` repairs any selection (priority dealer-required > the option just picked > other selected > €0 defaults; one pick per group; required floor; excludes; requires cascades; an emptied group gets its first compatible €0 option back). Every option action, preset, carry-over and total goes through it. A car without rule fields and without grouped €0 options behaves exactly as before #36; `pricing.test.ts` pins every such car against main's numbers (`__fixtures__/mainPrices.ts`).
 
 `paintOptions({ exclude?, required? })` in `catalogue/shared.ts` is the standard 3-tier paint group factory, returning keyed options (`customMetallic`, `individual`, `frozenMatt`) to spread into a model's `options`. Pass `required: true` to force Custom metallic as the dealer floor; `exclude` takes keys. To drop or require a finish on one variant only, override it there.
 
@@ -163,7 +180,7 @@ The group `<Select>` and the `setGroupOption` action use option **ids**, so two 
 ### Groups & sections (`src/domain/sections.ts`)
 
 - `groupLabels[groupId]` — dropdown heading (e.g. `mbPackage → "Varustuspakett"`).
-- `groupDefaultLabels[groupId]` — "none selected" text (e.g. `paint → "Default (white)"`).
+- `groupDefaultLabels[groupId]` — "none selected" text (e.g. `paint → "Default (white)"`). The "none" entry is hidden when the group has a €0/standard option or a fitted bundled default; those are listed by name. `steeringWheel` ("Rool") and `seats` ("Istmed") were added for the BMW i3 (#36).
 - `optionSections` — buckets rows into Värv & veljed / Paketid / Lisavarustus. A row lands in the first section whose `groups` includes its group id, or whose `match(option)` regex hits the name (Paketid catches `/pakett|package/i`). `optionSectionRows(car)` builds the rendered section→rows structure.
 
 **Adding a new group**: (1) tag options with `group: "mygroup"`; (2) register its label + default label in `sections.ts`; (3) add the group id to a section's `groups: [...]`, or it falls into the catch-all extras section.
@@ -173,6 +190,8 @@ The group `<Select>` and the `setGroupOption` action use option **ids**, so two 
 - `required` — only locked options (`required` OR `price === 0`).
 - `recommended` — required + `recommended: true`.
 - `full` — everything, `groupPick: "last"` (top-tier item per group).
+
+`optionsForPreset` takes these candidates (first or last per group) and runs `normalizeSelection`, so a preset is always valid under the option rules; with `groupPick: "last"`, a group whose top item had to go gets the highest item that fits without removing anything. `preset-valid` in `catalogue.test.ts` checks every car × preset.
 
 ### Tax (`src/domain/taxConfig.ts`, `src/domain/tax.ts`)
 
@@ -216,6 +235,8 @@ A `CollapsiblePanel`, closed by default, whose heading always shows the configur
 **Add kasko quotes**: set `kaskoOffers: [82, 89, 96]` (MONTHLY €) on the car — the app averages them and shows "avg of N". For a single quote use `kasko: 89` (also monthly). MTPL stays annual. See `src/domain/insurance.ts`.
 
 **Add a package tier that bundles options**: `contains: ["optionKey", ...]` (keys of the same model) — bundled options render with a green "Sisaldub: <tier>" pill and their price is excluded from the total.
+
+**Import a BMW model / update a spec from a configurator link / hide an option**: follow `.kiro/skills/add-car/SKILL.md` ("BMW: configurator + offer + price list", "Update a variant's spec from a configurator link", "Hide an option"). The BMW i3 (`catalogue/bmw/i3.ts`) is the reference import: full Preisliste option list with codes and rules, EE prices from the offer/configurator, the rest `de-converted` (Est.). Never commit the source PDFs.
 
 **Change the lease formula**: `monthlyPayment()` in `pricing.ts` (money-factor, `moneyFactor = interestRate / 2400`). Add a test in `pricing.test.ts`.
 

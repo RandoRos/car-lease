@@ -16,7 +16,7 @@ export function totalPrice(
   selectedOptions: CarOption[],
   taxConfig?: TaxConfig,
 ): number {
-  const base = discountedBase(car) + totalOptionsPrice(selectedOptions);
+  const base = discountedBase(car) + totalOptionsPrice(car, selectedOptions);
   const regTax = taxConfig ? computeTaxFor(car, taxConfig.registration) : 0;
   return base + regTax;
 }

@@ -3,6 +3,19 @@
 
 export type Powertrain = "ice" | "phev" | "ev";
 export type Fuel = "petrol" | "diesel" | "phev" | "electric";
+/** Where an option price came from (#36). "ee-config": configure.bmw.ee (or
+ * another Estonian configurator); "ee-offer": the Estonian dealer offer;
+ * "de-converted": a BMW.de price converted with domain/priceConvert.ts, shown
+ * with an "Est." badge. Unset (pre-#36 data) is shown as exact. */
+export type PriceSource = "ee-config" | "ee-offer" | "de-converted";
+/** A price that applies while another option is fitted. */
+export interface ConditionalPrice {
+  /** "<carId>#<key>" of the option that triggers this price. */
+  id: string;
+  price: number;
+  /** Unset: the option's own priceSource. */
+  priceSource?: PriceSource;
+}
 
 export interface CarOption {
   /** Stable id assigned at load time as "<carId>#<key>". */
@@ -29,6 +42,21 @@ export interface CarOption {
   description?: string;
   /** Explicit section override (rarely needed). */
   section?: string;
+  /** Where `price` came from. Unset on pre-#36 data: shown as exact. */
+  priceSource?: PriceSource;
+  /** Prices while another option is fitted, in declaration order. The lowest
+   * matching one wins (domain/rules.ts effectivePrice). */
+  priceWith?: ConditionalPrice[];
+  /** Option ids. Price 0 while any of them is fitted ("free with"). Unlike
+   * `contains`, the option is not fitted automatically. */
+  includedWith?: string[];
+  /** AND of any-of clauses over option ids: every clause needs one fitted
+   * option ("Nur in Verbindung mit"). A clause can be empty after
+   * "unavailable" drops; validation reports that. */
+  requires?: string[][];
+  /** Option ids that can't be fitted together with this one ("Nicht in
+   * Verbindung mit"). Checked both ways. */
+  excludes?: string[];
 }
 
 export interface CarImages {

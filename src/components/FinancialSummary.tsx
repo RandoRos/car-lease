@@ -5,6 +5,8 @@ import {
   totalPrice as totalPriceOf,
 } from "../domain/pricing.ts";
 import { totalOptionsPrice } from "../domain/options.ts";
+import { viewOf } from "../domain/rules.ts";
+import { selectionHasEstimate } from "../domain/optionState.ts";
 import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
 import { computeTaxFor } from "../domain/tax.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
@@ -22,7 +24,12 @@ export function FinancialSummary() {
   const car = selectedCar(state);
   const opts = selectedOptions(state);
   const discountedBase = discountedBaseOf(car);
-  const optionsPrice = totalOptionsPrice(opts);
+  const optionsPrice = totalOptionsPrice(car, opts);
+  // Some option is priced from the BMW.de list (#36), not an Estonian price.
+  const optionsEstimated = selectionHasEstimate(
+    opts,
+    viewOf(car, state.selectedOptionIds),
+  );
   const regTax = computeTaxFor(car, taxConfig.registration);
   const annualTax = computeTaxFor(car, taxConfig.annual);
   const ins = insuranceFor(car);
@@ -91,7 +98,10 @@ export function FinancialSummary() {
           <span className="font-medium">{formatEUR(discountedBase)}</span>
         </div>
         <div className="flex justify-between items-center">
-          <span className="text-gray-400">Total Options</span>
+          <span className="text-gray-400 flex items-center gap-2">
+            Total Options
+            {optionsEstimated && estBadge}
+          </span>
           <span className="font-medium text-blue-400">
             +{formatEUR(optionsPrice)}
           </span>

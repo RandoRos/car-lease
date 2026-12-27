@@ -32,10 +32,22 @@ describe("pinned catalogue order and option ids", () => {
   });
 
   // Appended options are fine; every pinned id must still name the same option.
+  // Resolved from the model files, not the expanded cars: an option hidden
+  // for curation (`hidden: true`, #36) is not emitted, but its key, and so
+  // its id, stays reserved and must keep its name.
   it("keeps every pinned option id pointing at the same option name", () => {
-    const nameById = new Map(
-      cars.flatMap((c) => (c.options ?? []).map((o) => [o.id, o.name])),
-    );
+    const nameById = new Map<string, string>();
+    for (const model of catalogueModels) {
+      for (const v of model.variants) {
+        for (const [key, option] of Object.entries(model.options ?? {})) {
+          if (v.options?.[key] === "unavailable") continue;
+          nameById.set(v.id + "#" + key, option.name);
+        }
+      }
+    }
+    // Every emitted option is in the map, so this is no weaker than before.
+    for (const c of cars)
+      for (const o of c.options ?? []) expect(nameById.get(o.id)).toBe(o.name);
     expect(
       pinnedOptions.map(({ id }) => ({ id, name: nameById.get(id) })),
     ).toEqual(pinnedOptions);
@@ -262,13 +274,14 @@ describe("validateCatalogue rules", () => {
   });
 
   it("group-registered: group missing from sections.ts", () => {
-    const car = withOption(makeCar("a"), 3, { group: "seats" });
+    // "seats" was the example here until #36 registered it.
+    const car = withOption(makeCar("a"), 3, { group: "notRegistered" });
     expectProblem([car], "group-registered", "a", "options[3].group");
   });
 
   it("group-registered: labelled but in no section", () => {
-    const ctx = testCtx({ groupLabels: { ...groupLabels, seats: "Istmed" } });
-    const car = withOption(makeCar("a"), 3, { group: "seats" });
+    const ctx = testCtx({ groupLabels: { ...groupLabels, notRegistered: "Label" } });
+    const car = withOption(makeCar("a"), 3, { group: "notRegistered" });
     expectProblem([car], "group-registered", "a", "options[3].group", ctx);
   });
 
@@ -714,5 +727,200 @@ describe("validateModels rules", () => {
     expect(
       validateModels([m], { modelFiles: [{ path: "test-brand/m.ts", model: m }] }),
     ).toEqual([]);
+  });
+});
+// --- Option rules (#36) ------------------------------------------------------
+function rulesModel(options: RawModel["options"], variants?: RawModel["variants"]): RawModel {
+  return makeModel("m", {
+    options: {
+      sport: { name: "Sport", price: 3000, group: "pack", code: "337" },
+      pro: { name: "Pro", price: 6000, group: "pack", code: "33B" },
+      rims19: { name: "19", price: 0, group: "rims", code: "3SC", excludes: ["sport", "pro"] },
+      rims21: { name: "21", price: 2251, group: "rims", priceSource: "ee-config", requires: ["sport", "pro"] },
+      wheel: { name: "Wheel", price: 320, priceSource: "de-converted", priceWith: { sport: 110 } },
+      ...options,
+    },
+    ...(variants ? { variants } : {}),
+  });
+}
+describe("validateModels option rules (#36)", () => {
+  it("passes a valid rules model", () => {
+    expect(validateModels([rulesModel({})])).toEqual([]);
+  });
+  it("unique-code: two options with one code", () => {
+    expectModelProblem(
+      [rulesModel({ dup: { name: "Dup", price: 1, code: "337" } })],
+      "unique-code",
+      "m",
+      "options.dup.code",
+    );
+  });
+  it("rule-key-exists: unknown key in requires, excludes, priceWith, includedWith, and a patch", () => {
+    const bad = rulesModel({
+      a: { name: "A", price: 1, requires: [["sport"], ["nope"]] },
+      b: { name: "B", price: 1, excludes: ["nope"] },
+      c: { name: "C", price: 1, priceWith: { nope: 1 } },
+      d: { name: "D", price: 1, includedWith: ["nope"] },
+    });
+    for (const path of [
+      "options.a.requires[1][0]",
+      "options.b.excludes[0]",
+      "options.c.priceWith.nope",
+      "options.d.includedWith[0]",
+    ])
+      expectModelProblem([bad], "rule-key-exists", "m", path);
+    expectModelProblem(
+      [withOverrides(rulesModel({}), 0, { wheel: { includedWith: ["nope"] } })],
+      "rule-key-exists",
+      "m",
+      "variants[0].options.wheel.includedWith[0]",
+    );
+  });
+  it("rule-self: an option referring to itself", () => {
+    expectModelProblem(
+      [rulesModel({ a: { name: "A", price: 1, requires: ["a"] } })],
+      "rule-self",
+      "m",
+      "options.a.requires[0]",
+    );
+  });
+  it("rule-conflict: requires and excludes one key; includedWith and priceWith one key; linked to its own tier; excludes its tier; own-group clause", () => {
+    const cases: [RawModel["options"], string][] = [
+      [{ a: { name: "A", price: 1, requires: ["sport"], excludes: ["sport"] } }, "options.a.excludes"],
+      [{ a: { name: "A", price: 1, includedWith: ["sport"], priceWith: { sport: 0 } } }, "options.a.includedWith"],
+      [
+        {
+          tier: { name: "Tier", price: 1, contains: ["a"] },
+          a: { name: "A", price: 1, includedWith: ["tier"] },
+        },
+        "options.a",
+      ],
+      [
+        {
+          tier: { name: "Tier", price: 1, contains: ["a"] },
+          a: { name: "A", price: 1, excludes: ["tier"] },
+        },
+        "options.a.excludes",
+      ],
+      [{ a: { name: "A", price: 1, group: "pack", requires: ["sport", "pro"] } }, "options.a.requires"],
+    ];
+    for (const [options, path] of cases)
+      expectModelProblem([rulesModel(options)], "rule-conflict", "m", path);
+  });
+  it("price-source: unknown source, negative conditional price, converted paint, patched price without source", () => {
+    expectModelProblem(
+      [rulesModel({ a: { name: "A", price: 1, priceSource: "guess" as never } })],
+      "price-source",
+      "m",
+      "options.a.priceSource",
+    );
+    expectModelProblem(
+      [rulesModel({ a: { name: "A", price: 1, priceWith: { sport: -1 } } })],
+      "price-source",
+      "m",
+      "options.a.priceWith.sport",
+    );
+    expectModelProblem(
+      [rulesModel({ a: { name: "A", price: 1, priceWith: { sport: { price: 1, priceSource: "x" as never } } } })],
+      "price-source",
+      "m",
+      "options.a.priceWith.sport.priceSource",
+    );
+    expectModelProblem(
+      [rulesModel({ paintB: { name: "B", price: 1040, group: "paint", priceSource: "de-converted" } })],
+      "price-source",
+      "m",
+      "options.paintB",
+    );
+    expectModelProblem(
+      [withOverrides(rulesModel({}), 1, { wheel: { price: 300 } })],
+      "price-source",
+      "m",
+      "variants[1].options.wheel.priceSource",
+    );
+    expect(
+      validateModels([withOverrides(rulesModel({}), 1, { wheel: { price: 300, priceSource: "ee-offer" } })]),
+    ).toEqual([]);
+  });
+  it("override-format: priceSource / priceWith / includedWith are patchable, requires and excludes are not", () => {
+    expect(
+      validateModels([
+        withOverrides(rulesModel({}), 0, {
+          wheel: { priceSource: "ee-config", priceWith: { pro: 0 } },
+          rims21: { includedWith: ["pro"] },
+        }),
+      ]),
+    ).toEqual([]);
+    expectModelProblem(
+      [withOverrides(rulesModel({}), 0, { wheel: { requires: ["sport"] } as never })],
+      "override-format",
+      "m",
+      "variants[0].options.wheel.requires",
+    );
+  });
+  it("hidden: must be true, can't be required, and a variant override on it has no effect", () => {
+    expectModelProblem(
+      [rulesModel({ a: { name: "A", price: 1, hidden: false as never } })],
+      "override-format",
+      "m",
+      "options.a.hidden",
+    );
+    expectModelProblem(
+      [rulesModel({ a: { name: "A", price: 1, hidden: true, required: true } })],
+      "override-conflict",
+      "m",
+      "options.a",
+    );
+    expectModelProblem(
+      [withOverrides(rulesModel({ a: { name: "A", price: 1, hidden: true } }), 0, { a: "required" })],
+      "override-conflict",
+      "m",
+      "variants[0].options.a",
+    );
+    expect(
+      validateModels([withOverrides(rulesModel({ a: { name: "A", price: 1, hidden: true } }), 0, { a: "unavailable" })]),
+    ).toEqual([]);
+  });
+});
+describe("validateCatalogue option rules (#36)", () => {
+  const base = makeCar("a");
+  it("rule-ids-exist: unknown id or self in requires, excludes, includedWith, priceWith", () => {
+    for (const [edit, path] of [
+      [{ requires: [["a#nope"]] }, "options[3].requires[0][0]"],
+      [{ excludes: ["a#extra"] }, "options[3].excludes[0]"],
+      [{ includedWith: ["a#nope"] }, "options[3].includedWith[0]"],
+      [{ priceWith: [{ id: "a#nope", price: 1 }] }, "options[3].priceWith[0].id"],
+    ] as [Partial<CarOption>, string][])
+      expectProblem([withOption(base, 3, edit)], "rule-ids-exist", "a", path);
+  });
+  it("requires-satisfiable: a clause emptied by unavailable drops", () => {
+    expectProblem(
+      [withOption(base, 3, { requires: [["a#pack"], []] })],
+      "requires-satisfiable",
+      "a",
+      "options[3].requires[1]",
+    );
+  });
+  it("required-compatible: dealer-required options exclude each other or need a user pick", () => {
+    const both = withOption(withOption(base, 0, { required: true, excludes: ["a#pack"] }), 2, {
+      required: true,
+    });
+    expectProblem([both], "required-compatible", "a", "options[0].excludes");
+    const needs = withOption(base, 3, { required: true, requires: [["a#paintB"]] });
+    expectProblem([needs], "required-compatible", "a", "options[3].requires[0]");
+    // Met by a required tier's content: fine.
+    const met = withOption(withOption(base, 2, { required: true }), 0, {
+      required: true,
+      requires: [["a#extra"]],
+    });
+    expect(validateCatalogue([met], testCtx()).filter((p) => p.rule === "required-compatible")).toEqual([]);
+  });
+  it("preset-valid: a preset the rules can't make valid", () => {
+    // Two dealer-required options that exclude each other: no selection holds.
+    const broken = withOption(withOption(base, 0, { required: true }), 2, {
+      required: true,
+      excludes: ["a#paintA"],
+    });
+    expectProblem([broken], "preset-valid", "a", "presets.required");
   });
 });

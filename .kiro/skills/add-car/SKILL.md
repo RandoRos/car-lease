@@ -59,6 +59,42 @@ Another engine or trim of a model already in the catalogue is **one more `varian
 - The option id is `"<carId>#<key>"`. Selections and (after #3) shared URLs use it. **Never rename or delete a released key**; reordering or inserting options is safe and only changes the display order. `catalogue.test.ts` pins every existing id → name.
 - `code` (optional) is the manufacturer option code (BMW SA-Nr. `337`, rims `3SL`, paint `C7U`), not shown in the UI.
 
+## Option rules (#36)
+Fields on a model option (keys of the same model; `defineModel` makes a typo a type error). The rules engine is `src/domain/rules.ts`; presets, carry-over, totals and the UI all use it.
+| Field | Price list wording | Effect |
+|---|---|---|
+| `priceSource: "ee-config" \| "ee-offer" \| "de-converted"` | – | Where `price` came from. `de-converted` shows an "Est." badge. Omit on pre-#36 data. |
+| `priceWith: { mSport: 110 }` or `{ mSport: { price, priceSource } }` | "In Verbindung mit M Sportpaket 100,–" | Price while that option is fitted; the lowest match wins. |
+| `includedWith: ["mSportPro"]` | "In Verbindung mit M Sportpaket Pro –,–" | Free while it is fitted, but still the user's choice (not fitted automatically). |
+| `requires: ["mSport", "mSportPro"]` / `[["mSport", "mSportPro"], ["adaptiveMSuspension"]]` | "Nur in Verbindung mit …" (oder / und) | Flat list: any one. List of lists: one from each. Unmet: disabled, "Nõuab: …". A change that breaks it removes it, with a notice. |
+| `excludes: ["mSport"]` | "Nicht in Verbindung mit …" | Checked both ways. Picking one swaps the other out (notice), unless the other is dealer-required: then it is disabled, "Ei sobi: …". |
+| `contains: [...]` (tier) | "Im Umfang … enthalten" | Default content, fitted automatically and free. A user pick in the same `group` replaces it (user's rims replace the package rims). |
+| `hidden: true` | – | Curation: not shown on any variant, key kept (see "Hide an option"). |
+- `contains` is for content the tier fits by itself; `includedWith` is for "free with" alternatives. Never both for one pair (`rule-conflict`).
+- Validation (`catalogue.test.ts`): `unique-code`, `rule-key-exists`, `rule-self`, `rule-conflict`, `price-source` (paint is never `de-converted`), `rule-ids-exist`, `requires-satisfiable`, `required-compatible`, `preset-valid`.
+## BMW: configurator + offer + price list
+Inputs from the owner: (a) the Estonian dealer offer per engine (PDF), (b) the BMW.de Preisliste (PDF), (c) configure.bmw.ee links if any. **Never commit the PDFs or text extracted from them**; name them in `source.note`. The BMW i3 (`catalogue/bmw/i3.ts`) is the worked example.
+1. Read (b): every □ option with SA-Nr. (`code`), DE price incl. 19 % (and its "In Verbindung mit" prices), ■/□ per engine, package contents and rules, kW and Zulässiges Gesamtgewicht (täismass). Content with no price and no choice (9T1, 9T2, 3M1, 3M2, 9TB, 4GQ, 4UR) goes into the package or interior `description`, not into options.
+2. Read (a): base price, discount, dealer-required codes and their EE prices.
+3. Optional, only if the owner asks for configurator prices: list the links (and their count) to the owner, then run `npm run bmw:ee -- <link> …` or `--model NA0G50 --variant 31JB --codes FSGSW,P0300,S0337`. It prints code → EE price → status, the totals with the package remainder (the header package isn't a row), requested vs resolved codes (the resolver's rule cross-check), tech data and CoSy image URLs. Dev-only: never in CI or the app, one page at a time, at most 25 links per run.
+4. Field sources and precedence:
+   - Option price: **ee-config > ee-offer > de-converted** (`deToEe()` in `src/domain/priceConvert.ts`: DE ÷ 1.19 × 1.24, rounded up to 10 €). Record the source in `priceSource`.
+   - Paint: never converted. Import paint **tiers**, not every colour: white (or the model's standard colour) is the implicit group default; metallic is the configurator's flat 1 110 €; add Individual / Frozen / M colours only with an Estonian price, else leave the tier out and list it in the PR. Put the colour codes in the tier's `description`.
+   - `basePrice` and `discount`: the EE offer only (BMW base prices don't follow the conversion).
+   - `mass`: Preisliste Zulässiges Gesamtgewicht (configure.bmw.ee "Lubatud koormus" shows the same value). `powerKw`: offer = configurator = Preisliste. `co2`: WLTP (0 for an EV).
+   - Per engine: ■ → `"included"`, missing → `"unavailable"`. Dealer-required (offer) → `"required"`.
+   - Rules: the Preisliste text; where the configurator resolver disagrees, follow the resolver (EE market) and add a comment.
+   - An "In Verbindung mit" price whose base price is unknown or ambiguous: don't guess the base. If the trigger is dealer-required on every variant, model only the known price and add `requires` on the trigger with a comment (the i3's M colours and Contemporary interiors).
+5. Names: the EE offer name, else the configurator row name, else the German Preisliste name verbatim. Pinned names don't change.
+6. Report in the PR: option table (key, code, name, price, source, status per variant), offer/configurator reconciliation (required preset total = offer "Soodushind Teile" + registration tax), mismatches between sources, options left out and why, prices still needing an Estonian figure.
+## Update a variant's spec from a configurator link
+This is how the owner updates "recommended" (or any spec) later: they paste a configure.bmw.ee link.
+1. Run `npm run bmw:ee -- <link>` (one page load). Save the output outside the repo.
+2. Map each resolved code to an option key through the model's `code` fields (`P0…` paint codes map to the paint tier whose `description` lists the code; `P0300` white is the default, no key). Ignore `seeria` rows and content codes. A priced code with no key is a new option: add it (price from the row, `priceSource: "ee-config"`).
+3. Set the flags the owner asked for: `recommended: true` on the mapped options (model-level if it holds for every variant, else in that variant's `options`), or `"required"` for a new dealer requirement. Remove `recommended` from options the link no longer has, if the owner wants the link to *be* the recommended spec.
+4. Check: `npm test` (`preset-valid` fails if the flagged set can't be fitted together), then compare the app's recommended total with the link's "Hind kokku" minus the registration tax (no dealer discount in the configurator). Any row price that differs from the file: update it and its `priceSource`, and list it in the PR.
+## Hide an option (curation)
+To stop showing an option without breaking ids, add `hidden: true` to the model option. It disappears on every variant (as if `"unavailable"` everywhere) and drops out of other options' `contains` / rules; its key and id stay reserved, so **never delete the key**. To hide it on one variant only, use `"unavailable"` there. If hiding empties another option's `requires` clause, the test reports `requires-satisfiable`: hide that option too, or ask the owner. Remove the line to show it again.
 ## Edit an existing car
 
 - Units: `mtpl` is ANNUAL €. `kasko` is MONTHLY €. Several quotes go in `kaskoOffers: number[]` (monthly each; the app averages them). `baseRate` is the dealer spread in percent.

@@ -288,3 +288,115 @@ describe("defineModel types", () => {
     expect(true).toBe(true);
   });
 });
+describe("expandModel: rule fields (#36)", () => {
+  const rulesModel = defineModel({
+    id: "rules_x",
+    brand: "Test",
+    model: "Rules X",
+    options: {
+      sport: { name: "Sport", price: 3000, group: "pack" },
+      pro: { name: "Pro", price: 6000, group: "pack" },
+      susp: { name: "Adaptive", price: 900, requires: ["sport", "pro"] },
+      rims19: { name: "19", price: 0, group: "rims", excludes: ["sport", "pro"] },
+      rims21: {
+        name: "21",
+        price: 2250,
+        group: "rims",
+        priceSource: "ee-config",
+        requires: [["sport", "pro"], ["susp"]],
+      },
+      wheel: {
+        name: "M wheel",
+        price: 320,
+        priceSource: "de-converted",
+        priceWith: { sport: { price: 110, priceSource: "ee-config" }, pro: 100 },
+      },
+      seats: { name: "Seats", price: 900, includedWith: ["pro"] },
+      curated: { name: "Old", price: 10, hidden: true },
+    },
+    variants: [],
+  });
+  // variant() types its overrides for baseModel's keys; these have none.
+  const plain = (id: string) => ({ ...variant(id), options: undefined });
+  const expand = (v: RawVariant<keyof NonNullable<typeof rulesModel.options> & string>) =>
+    expandModel(defineModel({ ...rulesModel, variants: [v] }))[0];
+  it("turns keys into ids; a flat requires is one clause", () => {
+    const car = expand(plain("a"));
+    expect(optionOf(car, "susp")!.requires).toEqual([["a#sport", "a#pro"]]);
+    expect(optionOf(car, "rims21")!.requires).toEqual([
+      ["a#sport", "a#pro"],
+      ["a#susp"],
+    ]);
+    expect(optionOf(car, "rims19")!.excludes).toEqual(["a#sport", "a#pro"]);
+    expect(optionOf(car, "wheel")).toMatchObject({
+      priceSource: "de-converted",
+      priceWith: [
+        { id: "a#sport", price: 110, priceSource: "ee-config" },
+        { id: "a#pro", price: 100 },
+      ],
+    });
+    expect(optionOf(car, "wheel")!.priceWith![1]).not.toHaveProperty("priceSource");
+    expect(optionOf(car, "seats")!.includedWith).toEqual(["a#pro"]);
+    expect(optionOf(car, "rims21")!.priceSource).toBe("ee-config");
+  });
+  it("hidden options are not emitted and drop out of other options' fields", () => {
+    const car = expand(plain("a"));
+    expect(optionOf(car, "curated")).toBeUndefined();
+  });
+  it("drops unavailable keys from every rule field; an emptied clause stays", () => {
+    const car = expand({ ...plain("a"), options: { pro: "unavailable", susp: "unavailable" } });
+    expect(optionOf(car, "rims21")!.requires).toEqual([["a#sport"], []]);
+    expect(optionOf(car, "rims19")!.excludes).toEqual(["a#sport"]);
+    expect(optionOf(car, "wheel")!.priceWith).toEqual([
+      { id: "a#sport", price: 110, priceSource: "ee-config" },
+    ]);
+    expect(optionOf(car, "seats")).not.toHaveProperty("includedWith");
+  });
+  it("a variant patch replaces priceSource, priceWith and includedWith wholesale", () => {
+    const car = expand({
+      ...plain("a"),
+      options: {
+        wheel: { price: 300, priceSource: "ee-offer", priceWith: { pro: 0 } },
+        seats: { includedWith: ["sport"] },
+      },
+    });
+    expect(optionOf(car, "wheel")).toMatchObject({
+      price: 300,
+      priceSource: "ee-offer",
+      priceWith: [{ id: "a#pro", price: 0 }],
+    });
+    expect(optionOf(car, "seats")!.includedWith).toEqual(["a#sport"]);
+  });
+  it('"included" drops the price fields but keeps requires/excludes', () => {
+    const car = expand({ ...plain("a"), options: { wheel: "included", rims19: "included" } });
+    const wheel = optionOf(car, "wheel")!;
+    expect(wheel).toMatchObject({ price: 0, standard: true });
+    expect(wheel).not.toHaveProperty("priceWith");
+    expect(wheel).not.toHaveProperty("priceSource");
+    expect(optionOf(car, "rims19")!.excludes).toEqual(["a#sport", "a#pro"]);
+  });
+  it("rejects unknown keys in the rule fields at compile time", () => {
+    defineModel({
+      id: "t",
+      brand: "T",
+      options: {
+        a: { name: "A", price: 1 },
+        // @ts-expect-error "nope" is not an option key of this model
+        b: { name: "B", price: 1, requires: ["a", "nope"] },
+        // @ts-expect-error "nope" is not an option key of this model
+        c: { name: "C", price: 1, excludes: ["nope"] },
+        // @ts-expect-error "nope" is not an option key of this model
+        d: { name: "D", price: 1, includedWith: ["nope"] },
+        // @ts-expect-error "nope" is not an option key of this model
+        e: { name: "E", price: 1, priceWith: { nope: 1 } },
+        // @ts-expect-error "nope" is not an option key of this model
+        f: { name: "F", price: 1, requires: [["a"], ["nope"]] },
+      },
+      variants: [
+        // @ts-expect-error "nope" is not an option key of this model
+        { ...variant("t"), options: { a: { priceWith: { nope: 1 } } } },
+      ],
+    });
+    expect(true).toBe(true);
+  });
+});
