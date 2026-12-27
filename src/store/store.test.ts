@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  comparisonView,
   initialState,
   reducer,
   selectedAllIn,
@@ -13,6 +14,7 @@ import { activeCars } from "../domain/cars.ts";
 import { effectiveInterestRate, rates } from "../domain/rates.ts";
 import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
+import { monthlyAllIn } from "../domain/pricing.ts";
 // Two synthetic variants of one model file, appended after the real catalogue
 // so activeCars[0] (the default car) is unchanged. The real X3 pair can't be
 // used: it is disabled. Built through expandModel like the catalogue.
@@ -405,5 +407,38 @@ describe("selectedAllIn / selectedComparison (#40)", () => {
       618 + (245 + (ins.mtplKnown ? 149.52 : 0) + (ins.kaskoKnown ? 57.1 * 12 : 0)) / 12;
     expect(cmp.current).toBeCloseTo(expectedCurrent, 9);
     expect(cmp.delta).toBeCloseTo(selectedAllIn(s).allIn - expectedCurrent, 9);
+  });
+});
+
+describe("comparisonView pinned row (#40 U5)", () => {
+  const { low } = variants;
+  const towBar = "test_x_low#towBar";
+  // A build no preset matches: required + tow bar, compared at "recommended".
+  function edited(override: boolean): AppState {
+    let s = reducer(initialState(), { type: "selectCar", carId: low.id });
+    s = reducer(s, { type: "toggleOption", optionId: towBar, checked: true });
+    s = reducer(s, { type: "setComparePreset", presetId: "recommended" });
+    if (override) s = reducer(s, { type: "setParam", key: "interestRate", value: 5.5 });
+    return s;
+  }
+
+  it.each([false, true])("equals the Financial Summary's numbers (rate override %s)", (override) => {
+    const s = edited(override);
+    const { pinned, rows } = comparisonView(s);
+    expect(pinned.car.id).toBe(low.id);
+    expect(pinned.fin).toEqual(selectedAllIn(s));
+    // Independently: the selected options at the slider's rate.
+    expect(pinned.fin).toEqual(
+      monthlyAllIn(low, selectedOptions(s), { ...s, interestRate: s.interestRate }, taxConfig),
+    );
+    expect(pinned.fin.interestRate).toBe(override ? 5.5 : effectiveInterestRate(low));
+    expect(pinned.fin.optionsPrice).toBe(800);
+    // The car's preset row is a different build, so it can't stand in.
+    const presetRow = rows.find((r) => r.car.id === low.id)!;
+    expect(presetRow.fin.optionsPrice).not.toBe(pinned.fin.optionsPrice);
+    // Preset rows: own rate unless overridden.
+    for (const r of rows) {
+      expect(r.fin.interestRate).toBe(override ? 5.5 : effectiveInterestRate(r.car));
+    }
   });
 });

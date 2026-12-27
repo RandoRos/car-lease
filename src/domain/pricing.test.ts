@@ -9,7 +9,8 @@ import {
   paramsForCar,
   totalPrice,
 } from "./pricing.ts";
-import { rates } from "./rates.ts";
+import { effectiveInterestRate, rates } from "./rates.ts";
+import { comparisonRows } from "./comparison.ts";
 import { optionsForPreset, totalOptionsPrice } from "./options.ts";
 import { taxConfig } from "./taxConfig.ts";
 import { computeTaxFor } from "./tax.ts";
@@ -267,5 +268,31 @@ describe("paramsForCar / monthlyAllIn (#40)", () => {
         expect(f.totalOverTerm, at).toBe(a.totalOverTerm);
       }
     }
+  });
+});
+
+// U4 (#40): every comparison row at its own car's live rate unless the user
+// set one. Real catalogue, relations only.
+describe("comparisonRows rates (#40 U4)", () => {
+  it("each row uses effectiveInterestRate(row.car) when not overridden", () => {
+    for (const preset of presets) {
+      for (const row of comparisonRows(activeCars, preset, params, false, taxConfig)) {
+        expect(row.fin.interestRate, `${row.car.id} @ ${preset.id}`).toBe(
+          effectiveInterestRate(row.car),
+        );
+      }
+    }
+  });
+
+  it("rows don't depend on which car is selected (params differing only in interestRate)", () => {
+    const preset = presets[1];
+    const a = comparisonRows(activeCars, preset, { ...params, interestRate: 3.1 }, false, taxConfig);
+    const b = comparisonRows(activeCars, preset, { ...params, interestRate: 4.9 }, false, taxConfig);
+    expect(a).toEqual(b);
+  });
+
+  it("with an override every row uses the user's 5.5 %", () => {
+    const rows = comparisonRows(activeCars, presets[1], { ...params, interestRate: 5.5 }, true, taxConfig);
+    expect(rows.map((r) => r.fin.interestRate)).toEqual(activeCars.map(() => 5.5));
   });
 });

@@ -21,6 +21,7 @@ import { refreshEuribor } from "../domain/ratesFetch.ts";
 import { monthlyAllIn, type AllIn } from "../domain/pricing.ts";
 import { compareToCurrent, type AllInComparison } from "../domain/tco.ts";
 import { taxConfig } from "../domain/taxConfig.ts";
+import { comparisonRows, type ComparisonRow } from "../domain/comparison.ts";
 import { defaultCurrentCar } from "../domain/currentCar.ts";
 import {
   BASELINE_STORAGE_KEY,
@@ -83,6 +84,20 @@ export const RATE_TOLERANCE = 0.005;
  * the comparison's pinned row all read this one value (#40). */
 export function selectedAllIn(state: AppState): AllIn {
   return monthlyAllIn(selectedCar(state), selectedOptions(state), state, taxConfig);
+}
+
+/** The comparison table: the pinned "Sinu konfiguratsioon" row is the
+ * selected build exactly as the Financial Summary prices it; the preset rows
+ * use each car's own live rate unless the user overrode it (#40). */
+export function comparisonView(state: AppState): {
+  pinned: { car: Car; fin: AllIn };
+  rows: ComparisonRow[];
+} {
+  const preset = presets.find((p) => p.id === state.comparePreset) || presets[0];
+  return {
+    pinned: { car: selectedCar(state), fin: selectedAllIn(state) },
+    rows: comparisonRows(activeCars, preset, state, state.interestRateOverridden, taxConfig),
+  };
 }
 
 /** The selected build vs the current car: the one "vs current" delta. */
