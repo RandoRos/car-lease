@@ -32,18 +32,40 @@ export interface Insurance {
   monthly: number;
 }
 
+/** A configured car's insurance plus which parts are actually quoted. */
+export interface CarInsurance extends Insurance {
+  /** car.mtpl > 0. */
+  mtplKnown: boolean;
+  /** kaskoMonthly(car) > 0 (offers average, else kasko). */
+  kaskoKnown: boolean;
+  /** Both parts quoted. Only then may a car be ranked or show a full delta. */
+  known: boolean;
+}
+
 // Combined insurance for a configured car. mtpl is annual €; kasko monthly €.
-export function insuranceFor(car: Pick<Car, "mtpl" | "kasko" | "kaskoOffers">): Insurance {
+// 0 or missing means "not quoted", per part (#40): MTPL is mandatory in
+// Estonia and a leased car needs kasko, so a real quote is never 0, and the
+// model files use 0 / [] as the "fill in" placeholder. An unknown part still
+// adds 0 to the sums so totals keep their value; the flags drive display,
+// deltas and ranking.
+export function insuranceFor(
+  car: Pick<Car, "mtpl" | "kasko" | "kaskoOffers">,
+): CarInsurance {
   const mtplAnnual = car.mtpl || 0;
   const kMonthly = kaskoMonthly(car);
   const kAnnual = kMonthly * 12;
   const annual = mtplAnnual + kAnnual;
+  const mtplKnown = mtplAnnual > 0;
+  const kaskoKnown = kMonthly > 0;
   return {
     mtplAnnual,
     kaskoMonthly: kMonthly,
     kaskoAnnual: kAnnual,
     annual,
     monthly: annual / 12,
+    mtplKnown,
+    kaskoKnown,
+    known: mtplKnown && kaskoKnown,
   };
 }
 
