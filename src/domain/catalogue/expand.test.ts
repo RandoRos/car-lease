@@ -316,10 +316,12 @@ describe("expandModel: rule fields (#36)", () => {
     },
     variants: [],
   });
-  const expand = (v: RawVariant<keyof typeof rulesModel.options & string>) =>
+  // variant() types its overrides for baseModel's keys; these have none.
+  const plain = (id: string) => ({ ...variant(id), options: undefined });
+  const expand = (v: RawVariant<keyof NonNullable<typeof rulesModel.options> & string>) =>
     expandModel(defineModel({ ...rulesModel, variants: [v] }))[0];
   it("turns keys into ids; a flat requires is one clause", () => {
-    const car = expand(variant("a"));
+    const car = expand(plain("a"));
     expect(optionOf(car, "susp")!.requires).toEqual([["a#sport", "a#pro"]]);
     expect(optionOf(car, "rims21")!.requires).toEqual([
       ["a#sport", "a#pro"],
@@ -338,11 +340,11 @@ describe("expandModel: rule fields (#36)", () => {
     expect(optionOf(car, "rims21")!.priceSource).toBe("ee-config");
   });
   it("hidden options are not emitted and drop out of other options' fields", () => {
-    const car = expand(variant("a"));
+    const car = expand(plain("a"));
     expect(optionOf(car, "curated")).toBeUndefined();
   });
   it("drops unavailable keys from every rule field; an emptied clause stays", () => {
-    const car = expand({ ...variant("a"), options: { pro: "unavailable", susp: "unavailable" } });
+    const car = expand({ ...plain("a"), options: { pro: "unavailable", susp: "unavailable" } });
     expect(optionOf(car, "rims21")!.requires).toEqual([["a#sport"], []]);
     expect(optionOf(car, "rims19")!.excludes).toEqual(["a#sport"]);
     expect(optionOf(car, "wheel")!.priceWith).toEqual([
@@ -352,7 +354,7 @@ describe("expandModel: rule fields (#36)", () => {
   });
   it("a variant patch replaces priceSource, priceWith and includedWith wholesale", () => {
     const car = expand({
-      ...variant("a"),
+      ...plain("a"),
       options: {
         wheel: { price: 300, priceSource: "ee-offer", priceWith: { pro: 0 } },
         seats: { includedWith: ["sport"] },
@@ -366,7 +368,7 @@ describe("expandModel: rule fields (#36)", () => {
     expect(optionOf(car, "seats")!.includedWith).toEqual(["a#sport"]);
   });
   it('"included" drops the price fields but keeps requires/excludes', () => {
-    const car = expand({ ...variant("a"), options: { wheel: "included", rims19: "included" } });
+    const car = expand({ ...plain("a"), options: { wheel: "included", rims19: "included" } });
     const wheel = optionOf(car, "wheel")!;
     expect(wheel).toMatchObject({ price: 0, standard: true });
     expect(wheel).not.toHaveProperty("priceWith");
