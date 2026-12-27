@@ -15,7 +15,7 @@ Estonia, M1 passenger cars. `computeTaxFor(car, rule)` = base + marginal CO2 bra
 - Known discrepancy: X3 30e (phev, 65 g/km, 2710 kg) annual computes **€254**; the official calculator cites **€223.28**. Pinned as current behaviour with a NOTE. Revisit the annual PHEV mass rate/threshold as its own issue; never fudge the math (it would break the correct 3125).
 
 ## Lease (`pricing.ts`)
-`monthlyPayment()` uses the money factor `interestRate / 2400`. Any formula change needs a test in `pricing.test.ts`. `financialsFor()` adds annual tax and insurance pro-rated to `totalOverTerm`.
+`monthlyPayment()` uses the money factor `interestRate / 2400`. Any formula change needs a test in `pricing.test.ts`. `financialsFor()` also adds combined insurance to `totalOverTerm`, pro-rated per year like the annual tax.
 
 ## Insurance (`insurance.ts`)
 Combined annual = `mtpl + kaskoMonthly × 12`. `kaskoOffers` (several monthly quotes) overrides `kasko`; the app uses their average ("avg of N"). Both default to 0. `insuranceFor` / `insuranceForCurrent` return `{ mtplAnnual, kaskoMonthly, kaskoAnnual, annual, monthly }`. History: kasko was once treated as €/yr, which understated insurance about 12×; don't reintroduce raw sums.

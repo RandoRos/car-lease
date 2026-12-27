@@ -4,7 +4,7 @@ fileMatchPattern: ["src/components/**", "src/store/**", "src/App.tsx", "src/main
 ---
 # UI and store reference
 
-Hard rules (React Compiler, thin components, `components/ui/` reuse, money formatting, the `fuels.ts` sink) are in `AGENTS.md`. Not repeated here.
+Hard rules (React Compiler, thin components, `src/components/ui/` reuse, money formatting, the `fuels.ts` sink) are in `AGENTS.md`. Not repeated here.
 
 ## Store (`src/store/store.tsx`)
 - One `useReducer` behind two contexts: `StateContext` (changes every update) and `DispatchContext` (stable). Hooks: `useAppState()` for readers, `useDispatch()` for dispatch-only components, `useStore()` for both. Pure-button components (Header, ModelPicker's cards) use `useDispatch()` alone so they don't re-render on state changes.
