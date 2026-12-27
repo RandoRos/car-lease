@@ -11,8 +11,21 @@ import {
   imageDirOf,
   isLocalImagePathFor,
 } from "../imageFiles.ts";
-import type { Car, Fuel, ImagePreset, Powertrain } from "../types.ts";
-import type { RawModel, VariantOptionPatch } from "./shared.ts";
+import type {
+  Car,
+  CarOption,
+  Fuel,
+  ImagePreset,
+  Powertrain,
+  PriceSource,
+} from "../types.ts";
+import type {
+  ConditionalModelPrice,
+  ModelOption,
+  RawModel,
+  VariantOptionPatch,
+} from "./shared.ts";
+import { requiresClauses } from "./expand.ts";
 
 export type Rule =
   | "unique-car-id"
@@ -37,7 +50,16 @@ export type Rule =
   | "option-key-format"
   | "override-key-exists"
   | "override-format"
-  | "override-conflict";
+  | "override-conflict"
+  | "unique-code"
+  | "rule-key-exists"
+  | "rule-self"
+  | "rule-conflict"
+  | "price-source"
+  | "rule-ids-exist"
+  | "requires-satisfiable"
+  | "required-compatible"
+  | "preset-valid";
 
 export interface Problem {
   rule: Rule;
@@ -337,6 +359,9 @@ export function validateCatalogue(
       }
     });
 
+    checkCarRules(car, options, optionIds, (rule, path, message) =>
+      add(rule, id, path, message),
+    );
     // images
     const dir = imageDirOf({ id, imageDir: car.imageDir });
     const carUrls = new Map<string, string>(); // url → first path in this car
@@ -485,6 +510,14 @@ const PATCH_FIELDS: readonly (keyof VariantOptionPatch)[] = [
   "included",
   "recommended",
   "description",
+  "priceSource",
+  "priceWith",
+  "includedWith",
+];
+const PRICE_SOURCES: readonly PriceSource[] = [
+  "ee-config",
+  "ee-offer",
+  "de-converted",
 ];
 
 export function validateModels(
@@ -574,6 +607,20 @@ export function validateModels(
     // options
     const options = model.options ?? {};
     const keys = new Set(Object.keys(options));
+    // unique-code: the code maps a configurator row back to one key.
+    const keyByCode = new Map<string, string>();
+    for (const [key, option] of Object.entries(options)) {
+      if (option.code === undefined) continue;
+      const first = keyByCode.get(option.code);
+      if (first === undefined) keyByCode.set(option.code, key);
+      else
+        add(
+          "unique-code",
+          id,
+          `options.${key}.code`,
+          `code "${option.code}" is already used by options.${first}`,
+        );
+    }
     for (const [key, option] of Object.entries(options)) {
       if (!OPTION_KEY.test(key)) {
         add(
@@ -583,6 +630,9 @@ export function validateModels(
           `option key "${key}" must match ${OPTION_KEY}`,
         );
       }
+      checkModelOptionRules(id, key, option, options, (rule, path, message) =>
+        add(rule, id, path, message),
+      );
       (option.contains ?? []).forEach((ref, j) => {
         const at = `options.${key}.contains[${j}]`;
         if (ref === key) {
@@ -683,6 +733,21 @@ export function validateModels(
             "included can't be combined with required: true or a price",
           );
         }
+        const modelOption = options[key];
+        if (modelOption !== undefined)
+          checkPatchRules(at, key, modelOption, override, keys, (rule, path, message) =>
+            add(rule, id, path, message),
+          );
+      }
+      for (const [key, override] of Object.entries(variant.options ?? {})) {
+        if (options[key]?.hidden === true && override !== "unavailable") {
+          add(
+            "override-conflict",
+            id,
+            `variants[${vi}].options.${key}`,
+            `options.${key} is hidden, so this override has no effect`,
+          );
+        }
       }
     });
 
@@ -741,4 +806,212 @@ export function validateModels(
     }
   }
   return problems;
+}
+
+// --- Option rules (#36) ------------------------------------------------------
+type AddRule = (rule: Rule, path: string, message: string) => void;
+function isPriceSource(v: unknown): v is PriceSource {
+  return PRICE_SOURCES.includes(v as PriceSource);
+}
+function checkConditionalPrice(
+  at: string,
+  value: ConditionalModelPrice | undefined,
+  add: AddRule,
+): PriceSource | undefined {
+  if (typeof value === "number") {
+    if (!(isNum(value) && value >= 0))
+      add("price-source", at, `conditional price ${value} must be a number ≥ 0`);
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null) {
+    add("price-source", at, "conditional price must be a number or { price, priceSource }");
+    return undefined;
+  }
+  if (!(isNum(value.price) && value.price >= 0))
+    add("price-source", `${at}.price`, `conditional price ${value.price} must be a number ≥ 0`);
+  if (!isPriceSource(value.priceSource))
+    add(
+      "price-source",
+      `${at}.priceSource`,
+      `priceSource "${value.priceSource}" must be ${PRICE_SOURCES.join("|")}`,
+    );
+  return value.priceSource;
+}
+/** Model-file rules for one option: keys exist, no self reference, no
+ * contradictions, price sources well-formed. */
+function checkModelOptionRules(
+  modelId: string,
+  key: string,
+  option: ModelOption,
+  options: Record<string, ModelOption>,
+  add: AddRule,
+): void {
+  const at = `options.${key}`;
+  const keyExists = (ref: string, path: string) => {
+    if (ref === key) add("rule-self", path, `"${key}" refers to itself`);
+    else if (!Object.hasOwn(options, ref))
+      add("rule-key-exists", path, `"${ref}" is not an option key of ${modelId}`);
+  };
+  const clauses = requiresClauses(option.requires);
+  const flat = option.requires !== undefined && !Array.isArray(option.requires[0]);
+  clauses.forEach((clause, ci) =>
+    clause.forEach((ref, j) =>
+      keyExists(ref, flat ? `${at}.requires[${j}]` : `${at}.requires[${ci}][${j}]`),
+    ),
+  );
+  (option.excludes ?? []).forEach((ref, j) => keyExists(ref, `${at}.excludes[${j}]`));
+  (option.includedWith ?? []).forEach((ref, j) =>
+    keyExists(ref, `${at}.includedWith[${j}]`),
+  );
+  for (const ref of Object.keys(option.priceWith ?? {}))
+    keyExists(ref, `${at}.priceWith.${ref}`);
+  // rule-conflict
+  const required = new Set(clauses.flat());
+  for (const ref of option.excludes ?? []) {
+    if (required.has(ref))
+      add("rule-conflict", `${at}.excludes`, `"${ref}" is both required and excluded`);
+    if ((options[ref]?.contains ?? []).includes(key))
+      add("rule-conflict", `${at}.excludes`, `excludes "${ref}", a tier that contains it`);
+  }
+  for (const ref of option.includedWith ?? []) {
+    if (option.priceWith && Object.hasOwn(option.priceWith, ref))
+      add("rule-conflict", `${at}.includedWith`, `"${ref}" is in both includedWith and priceWith`);
+  }
+  for (const ref of [...(option.includedWith ?? []), ...Object.keys(option.priceWith ?? {})]) {
+    if ((options[ref]?.contains ?? []).includes(key))
+      add(
+        "rule-conflict",
+        at,
+        `"${ref}" contains it, so a price linked to "${ref}" never applies`,
+      );
+  }
+  clauses.forEach((clause, ci) => {
+    if (
+      option.group !== undefined &&
+      clause.length > 0 &&
+      clause.every((ref) => options[ref]?.group === option.group)
+    )
+      add(
+        "rule-conflict",
+        `${at}.requires`,
+        `clause ${ci} names only options of its own group "${option.group}", which can never be fitted together`,
+      );
+  });
+  // price-source
+  if (option.priceSource !== undefined && !isPriceSource(option.priceSource))
+    add(
+      "price-source",
+      `${at}.priceSource`,
+      `priceSource "${option.priceSource}" must be ${PRICE_SOURCES.join("|")}`,
+    );
+  const sources: (PriceSource | undefined)[] = [option.priceSource];
+  for (const [ref, value] of Object.entries(option.priceWith ?? {}))
+    sources.push(checkConditionalPrice(`${at}.priceWith.${ref}`, value, add));
+  // Owner rule (#36): paint prices are never converted from BMW.de.
+  if (option.group === "paint" && sources.includes("de-converted"))
+    add("price-source", at, "a paint price is never de-converted; use an Estonian price or leave it out");
+  if (option.hidden !== undefined && option.hidden !== true)
+    add("override-format", `${at}.hidden`, "hidden must be true or left out");
+  if (option.hidden === true && option.required === true)
+    add("override-conflict", at, "a hidden option can't be required");
+}
+/** Variant patch rules: price fields well-formed, keys exist, a new price
+ * carries its source. */
+function checkPatchRules(
+  at: string,
+  key: string,
+  option: ModelOption,
+  patch: VariantOptionPatch,
+  keys: ReadonlySet<string>,
+  add: AddRule,
+): void {
+  if (patch.priceSource !== undefined && !isPriceSource(patch.priceSource))
+    add(
+      "price-source",
+      `${at}.priceSource`,
+      `priceSource "${patch.priceSource}" must be ${PRICE_SOURCES.join("|")}`,
+    );
+  if (
+    patch.price !== undefined &&
+    option.priceSource !== undefined &&
+    patch.priceSource === undefined
+  )
+    add(
+      "price-source",
+      `${at}.priceSource`,
+      `sets a price on an option with priceSource "${option.priceSource}"; set priceSource too`,
+    );
+  const refCheck = (ref: string, path: string) => {
+    if (ref === key) add("rule-self", path, `"${key}" refers to itself`);
+    else if (!keys.has(ref)) add("rule-key-exists", path, `"${ref}" is not an option key`);
+  };
+  (patch.includedWith ?? []).forEach((ref, j) => refCheck(ref, `${at}.includedWith[${j}]`));
+  const sources: (PriceSource | undefined)[] = [patch.priceSource];
+  for (const [ref, value] of Object.entries(patch.priceWith ?? {})) {
+    refCheck(ref, `${at}.priceWith.${ref}`);
+    sources.push(checkConditionalPrice(`${at}.priceWith.${ref}`, value, add));
+  }
+  if (option.group === "paint" && sources.includes("de-converted"))
+    add("price-source", at, "a paint price is never de-converted; use an Estonian price or leave it out");
+}
+/** Expanded-car rules: ids exist, clauses satisfiable, dealer-required
+ * options consistent with each other. */
+function checkCarRules(
+  car: Car,
+  options: readonly CarOption[],
+  optionIds: ReadonlySet<string>,
+  add: AddRule,
+): void {
+  const byId = new Map(options.map((o) => [o.id, o]));
+  options.forEach((option, i) => {
+    const at = `options[${i}]`;
+    const idExists = (ref: string, path: string) => {
+      if (ref === option.id) add("rule-ids-exist", path, `"${option.name}" refers to itself`);
+      else if (!optionIds.has(ref))
+        add("rule-ids-exist", path, `"${ref}" is not an option id of ${car.id}`);
+    };
+    (option.requires ?? []).forEach((clause, ci) => {
+      if (clause.length === 0)
+        add(
+          "requires-satisfiable",
+          `${at}.requires[${ci}]`,
+          `"${option.name}" needs one of options this variant doesn't offer; mark it "unavailable" here`,
+        );
+      clause.forEach((ref, j) => idExists(ref, `${at}.requires[${ci}][${j}]`));
+    });
+    (option.excludes ?? []).forEach((ref, j) => idExists(ref, `${at}.excludes[${j}]`));
+    (option.includedWith ?? []).forEach((ref, j) =>
+      idExists(ref, `${at}.includedWith[${j}]`),
+    );
+    (option.priceWith ?? []).forEach((entry, j) => {
+      idExists(entry.id, `${at}.priceWith[${j}].id`);
+      if (!(isNum(entry.price) && entry.price >= 0))
+        add("ranges", `${at}.priceWith[${j}].price`, `conditional price ${entry.price} must be a number ≥ 0`);
+    });
+  });
+  // required-compatible: dealer-required options are always fitted, so they
+  // must fit together and their own requirements must hold without a user
+  // pick.
+  const required = options.filter((o) => o.required);
+  const base = new Set<string>();
+  for (const o of options) {
+    if (o.required || o.price === 0) base.add(o.id);
+    if (o.required) for (const c of o.contains ?? []) base.add(c);
+  }
+  required.forEach((r) => {
+    const at = `options[${options.indexOf(r)}]`;
+    for (const other of required) {
+      if (other === r) continue;
+      if ((r.excludes ?? []).includes(other.id))
+        add("required-compatible", `${at}.excludes`, `dealer-required "${r.name}" excludes dealer-required "${other.name}"`);
+    }
+    (r.requires ?? []).forEach((clause, ci) => {
+      if (clause.length && !clause.some((ref) => base.has(ref)))
+        add(
+          "required-compatible",
+          `${at}.requires[${ci}]`,
+          `dealer-required "${r.name}" needs one of ${clause.map((ref) => byId.get(ref)?.name ?? ref).join(" | ")}, which is not fitted by default`,
+        );
+    });
+  });
 }
