@@ -67,7 +67,7 @@ describe("optionState", () => {
     expect(groupOptionLabel(o("rimsM"), optionState(o("rimsM"), view))).toBe("19 M (Sisaldub)");
     const std = optionState(o("rimsStd"), view);
     expect(std.disabledReason).toBe("Ei sobi: M sportpakett");
-    expect(groupOptionLabel(o("rimsStd"), std)).toBe("19 standard (Standard) — ei sobi: m sportpakett");
+    expect(groupOptionLabel(o("rimsStd"), std)).toBe("19 standard (Standard) — ei sobi: M sportpakett");
   });
   it("legend and summary markers", () => {
     expect(hasEstimatedPrices(car)).toBe(true);

@@ -55,7 +55,8 @@ export function groupOptionLabel(option: CarOption, state: OptionState): string 
   if (state.price.price > 0)
     label += " (+" + formatEUR(state.price.price) + (state.estimated ? " est." : "") + ")";
   else label += " (" + (state.bundledBy ? "Sisaldub" : option.standard ? "Standard" : "Included") + ")";
-  if (state.disabledReason) label += " — " + state.disabledReason.toLowerCase();
+  if (state.disabledReason)
+    label += " — " + state.disabledReason.charAt(0).toLowerCase() + state.disabledReason.slice(1);
   return label;
 }
 
