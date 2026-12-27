@@ -32,10 +32,22 @@ describe("pinned catalogue order and option ids", () => {
   });
 
   // Appended options are fine; every pinned id must still name the same option.
+  // Resolved from the model files, not the expanded cars: an option hidden
+  // for curation (`hidden: true`, #36) is not emitted, but its key, and so
+  // its id, stays reserved and must keep its name.
   it("keeps every pinned option id pointing at the same option name", () => {
-    const nameById = new Map(
-      cars.flatMap((c) => (c.options ?? []).map((o) => [o.id, o.name])),
-    );
+    const nameById = new Map<string, string>();
+    for (const model of catalogueModels) {
+      for (const v of model.variants) {
+        for (const [key, option] of Object.entries(model.options ?? {})) {
+          if (v.options?.[key] === "unavailable") continue;
+          nameById.set(v.id + "#" + key, option.name);
+        }
+      }
+    }
+    // Every emitted option is in the map, so this is no weaker than before.
+    for (const c of cars)
+      for (const o of c.options ?? []) expect(nameById.get(o.id)).toBe(o.name);
     expect(
       pinnedOptions.map(({ id }) => ({ id, name: nameById.get(id) })),
     ).toEqual(pinnedOptions);

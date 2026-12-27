@@ -1,7 +1,8 @@
 // Flattens a model file (shared.ts RawModel) into the Car[] the rest of the
 // app works on. Pure; cars.ts runs it once per model at load.
-import type { Car, CarOption } from "../types.ts";
+import type { Car, CarOption, ConditionalPrice } from "../types.ts";
 import type {
+  ConditionalModelPrice,
   ModelOption,
   RawModel,
   RawVariant,
@@ -9,7 +10,8 @@ import type {
 } from "./shared.ts";
 
 /** Option id for a model option key on one car. Every key list that ends up
- * on a CarOption (today `contains`) resolves through here. */
+ * on a CarOption (contains, requires, excludes, priceWith, includedWith)
+ * resolves through here. */
 export function keyToId(carId: string, key: string): string {
   return carId + "#" + key;
 }
@@ -30,6 +32,35 @@ function setDefined(target: Writable, key: string, value: unknown): void {
   if (value !== undefined) target[key] = value;
 }
 
+/** Clauses of a model `requires`: a flat key list is one any-of clause. */
+export function requiresClauses(
+  requires: readonly string[] | readonly (readonly string[])[] | undefined,
+): string[][] {
+  if (requires === undefined || requires.length === 0) return [];
+  return Array.isArray(requires[0])
+    ? (requires as readonly (readonly string[])[]).map((c) => [...c])
+    : [[...(requires as readonly string[])]];
+}
+function conditionalPrices(
+  carId: string,
+  priceWith: Partial<Record<string, ConditionalModelPrice>>,
+  unavailable: ReadonlySet<string>,
+): ConditionalPrice[] {
+  const out: ConditionalPrice[] = [];
+  for (const [key, value] of Object.entries(priceWith)) {
+    if (value === undefined || unavailable.has(key)) continue;
+    const entry: ConditionalPrice =
+      typeof value === "number"
+        ? { id: keyToId(carId, key), price: value }
+        : {
+            id: keyToId(carId, key),
+            price: value.price,
+            priceSource: value.priceSource,
+          };
+    out.push(entry);
+  }
+  return out;
+}
 function expandOption(
   carId: string,
   key: string,
@@ -44,18 +75,28 @@ function expandOption(
     price: option.price,
   };
   const w = out as unknown as Writable;
+  // An option the variant doesn't offer can't be bundled, required, excluded
+  // or price-linked on it either.
+  const ids = (keys: readonly string[]) =>
+    keys.filter((k) => !unavailable.has(k)).map((k) => keyToId(carId, k));
   setDefined(w, "code", option.code);
   setDefined(w, "group", option.group);
   if (option.required) out.required = true;
   if (option.recommended) out.recommended = true;
-  if (option.contains !== undefined) {
-    // An option the variant doesn't offer can't be bundled on it either.
-    out.contains = option.contains
-      .filter((k) => !unavailable.has(k))
-      .map((k) => keyToId(carId, k));
-  }
+  if (option.contains !== undefined) out.contains = ids(option.contains);
   setDefined(w, "description", option.description);
   setDefined(w, "section", option.section);
+  setDefined(w, "priceSource", option.priceSource);
+  let priceWith = option.priceWith;
+  let includedWith = option.includedWith;
+  // An emptied clause stays: validateCatalogue reports it (requires-satisfiable)
+  // instead of the option silently becoming unconditional.
+  const clauses = requiresClauses(option.requires).map(ids);
+  if (clauses.length) out.requires = clauses;
+  if (option.excludes !== undefined) {
+    const ex = ids(option.excludes);
+    if (ex.length) out.excludes = ex;
+  }
   let included = false;
   if (override === "required") out.required = true;
   else if (override === "included") included = true;
@@ -67,18 +108,34 @@ function expandOption(
     else if (override.recommended === false) delete out.recommended;
     if (override.description !== undefined)
       out.description = override.description;
+    if (override.priceSource !== undefined)
+      out.priceSource = override.priceSource;
+    if (override.priceWith !== undefined) priceWith = override.priceWith;
+    if (override.includedWith !== undefined)
+      includedWith = override.includedWith;
     included = override.included === true;
   }
   if (included) {
     // price 0 is what locks it on (options.ts isStructurallyLocked, the
-    // presets); `standard` only changes the label.
+    // presets); `standard` only changes the label. A standard option has no
+    // price to qualify, so the price fields go too.
     out.price = 0;
     out.standard = true;
     delete out.required;
+    delete out.priceSource;
+    priceWith = undefined;
+    includedWith = undefined;
+  }
+  if (priceWith !== undefined) {
+    const list = conditionalPrices(carId, priceWith, unavailable);
+    if (list.length) out.priceWith = list;
+  }
+  if (includedWith !== undefined) {
+    const list = ids(includedWith);
+    if (list.length) out.includedWith = list;
   }
   return out;
 }
-
 function expandVariant(model: RawModel, variant: RawVariant): Car {
   const car: Car = {
     id: variant.id,
@@ -121,9 +178,13 @@ function expandVariant(model: RawModel, variant: RawVariant): Car {
   if (model.options !== undefined) {
     const overrides: Partial<Record<string, VariantOverride>> =
       variant.options ?? {};
-    const unavailable = new Set(
-      Object.keys(overrides).filter((k) => overrides[k] === "unavailable"),
-    );
+    // `hidden` (curation) is "unavailable" on every variant.
+    const unavailable = new Set([
+      ...Object.keys(overrides).filter((k) => overrides[k] === "unavailable"),
+      ...Object.entries<ModelOption>(model.options)
+        .filter(([, o]) => o.hidden === true)
+        .map(([k]) => k),
+    ]);
     const options: CarOption[] = [];
     // Object.entries keeps declaration order for non-integer keys, which
     // option-key-format guarantees.

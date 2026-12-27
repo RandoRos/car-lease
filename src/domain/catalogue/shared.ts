@@ -1,4 +1,4 @@
-import type { Car, Fuel, Powertrain } from "../types.ts";
+import type { Car, Fuel, Powertrain, PriceSource } from "../types.ts";
 
 // Types for the model files under catalogue/<brand>/<modelId>.ts. A model
 // file holds one model's shared option list and its engine/trim variants;
@@ -12,10 +12,16 @@ import type { Car, Fuel, Powertrain } from "../types.ts";
  * is "<carId>#<key>", and (after #3) shared URLs encode it. */
 export type OptionKey = string;
 
+/** A price while another option is fitted: a bare number inherits the
+ * option's priceSource. */
+export type ConditionalModelPrice =
+  | number
+  | { price: number; priceSource: PriceSource };
 export interface ModelOption<K extends string = string> {
   name: string;
   price: number;
-  /** Manufacturer option code (BMW SA-Nr. "337", paint "C7U"). */
+  /** Manufacturer option code (BMW SA-Nr. "337", paint "C7U"). Unique per
+   * model. */
   code?: string;
   group?: string;
   required?: boolean;
@@ -24,24 +30,48 @@ export interface ModelOption<K extends string = string> {
   contains?: K[];
   description?: string;
   section?: string;
+  /** Where `price` came from (#36). "de-converted" shows an "Est." badge. */
+  priceSource?: PriceSource;
+  /** Price while the keyed option is fitted ("In Verbindung mit M
+   * Sportpaket 100,–"). The lowest matching price wins. */
+  priceWith?: Partial<Record<K, ConditionalModelPrice>>;
+  /** Free (price 0) while any of these is fitted; not fitted automatically,
+   * unlike `contains`. */
+  includedWith?: K[];
+  /** Flat list: any one of these keys ("Nur in Verbindung mit M Sportpaket
+   * oder M Sportpaket Pro"). List of lists: each inner list needs one ("… M
+   * Sportpaket, M Sportpaket Pro und Adaptives M Fahrwerk"). */
+  requires?: K[] | K[][];
+  /** Keys that can't be fitted together with this one (checked both ways). */
+  excludes?: K[];
+  /** Curation (#36): hide the option on every variant without deleting its
+   * key, so its id stays reserved. Same effect as "unavailable" on each
+   * variant. */
+  hidden?: true;
 }
 
 /** Shorthand overrides: dealer-required on this variant, standard on it
  * (price 0, "Standard" badge), or not offered (hidden). */
 export type OptionAvailability = "required" | "included" | "unavailable";
 
-/** Field-wise override; each defined field replaces the model value.
- * `included: true` behaves as "included". Name, group, code, section and
- * contains can't be overridden: a key means one option across the model. */
-export interface VariantOptionPatch {
+/** Field-wise override; each defined field replaces the model value
+ * (priceWith / includedWith wholesale). `included: true` behaves as
+ * "included". Name, group, code, section, contains, requires and excludes
+ * can't be overridden: a key means one option across the model. A variant
+ * that can't satisfy a rule marks the option "unavailable". */
+export interface VariantOptionPatch<K extends string = string> {
   price?: number;
   required?: boolean;
   included?: boolean;
   recommended?: boolean;
   description?: string;
+  priceSource?: PriceSource;
+  priceWith?: Partial<Record<K, ConditionalModelPrice>>;
+  includedWith?: K[];
 }
-
-export type VariantOverride = OptionAvailability | VariantOptionPatch;
+export type VariantOverride<K extends string = string> =
+  | OptionAvailability
+  | VariantOptionPatch<K>;
 
 /** Fields a model may set once for all variants; a variant may override them
  * (wholesale, no deep merge). kasko/kaskoOffers and images/imageSources move
@@ -72,7 +102,7 @@ export interface RawVariant<K extends string = string>
   mass: number;
   powerKw: number;
   /** How this variant differs from the model's options, by option key. */
-  options?: Partial<Record<K, VariantOverride>>;
+  options?: Partial<Record<K, VariantOverride<K>>>;
 }
 
 export interface RawModel<K extends string = string>

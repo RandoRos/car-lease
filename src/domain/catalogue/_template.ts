@@ -50,13 +50,39 @@ const exampleOption = {
   description: "TODO",
   // Section id override ("appearance" | "packages" | "extras"). Rarely needed.
   section: "extras",
+  // Where `price` came from (#36): "ee-config" (configure.bmw.ee or another
+  // Estonian configurator), "ee-offer" (the Estonian dealer offer) or
+  // "de-converted" (a BMW.de price through domain/priceConvert.ts, shown with
+  // an "Est." badge). Precedence: ee-config > ee-offer > de-converted. Paint is
+  // never de-converted: without an Estonian price, leave the paint out. Omit
+  // on data that predates #36.
+  priceSource: "ee-config",
+  // Price while another option of THIS model is fitted, by key ("In
+  // Verbindung mit M Sportpaket 100,–"). A number inherits priceSource; use
+  // { price, priceSource } when that price has another source. The lowest
+  // matching price wins.
+  priceWith: { otherKey: { price: 0, priceSource: "ee-config" } },
+  // Free (price 0) while any of these keys is fitted. Not fitted
+  // automatically: that's what a tier's `contains` does.
+  includedWith: [],
+  // "Nur in Verbindung mit": a flat key list means any one of them; a list of
+  // lists means each inner list needs one. Unmet: the option is disabled with
+  // "Nõuab: …", and a change that breaks it removes it (with a notice).
+  requires: [],
+  // "Nicht in Verbindung mit": keys that can't be fitted together with this
+  // option (checked both ways). Picking one swaps the other out, unless the
+  // other is dealer-required: then this option is disabled ("Ei sobi: …").
+  excludes: [],
+  // Curation: hide on every variant without deleting the key (ids stay
+  // reserved for shared links). Remove the line to show it again.
+  hidden: true,
 } satisfies Required<ModelOption>;
 
 // How one option differs on one variant. Instead of an object, an override
 // can be "required" (dealer-required here), "included" (standard here: price
 // 0, "Standard" badge) or "unavailable" (not offered here, hidden). Each
-// field set below replaces the model value. Name, group, code, section and
-// contains can't be overridden.
+// field set below replaces the model value. Name, group, code, section,
+// contains, requires and excludes can't be overridden.
 const exampleOverride = {
   // € on this variant.
   price: 0,
@@ -67,6 +93,12 @@ const exampleOverride = {
   included: false,
   recommended: false,
   description: "TODO",
+  // Per-engine price facts (#36); each replaces the model value wholesale. A
+  // variant that sets `price` on an option with a priceSource sets
+  // priceSource too.
+  priceSource: "ee-config",
+  priceWith: {},
+  includedWith: [],
 } satisfies Required<VariantOptionPatch>;
 
 const exampleVariant = {
