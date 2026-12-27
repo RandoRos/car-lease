@@ -914,4 +914,12 @@ describe("validateCatalogue option rules (#36)", () => {
     });
     expect(validateCatalogue([met], testCtx()).filter((p) => p.rule === "required-compatible")).toEqual([]);
   });
+  it("preset-valid: a preset the rules can't make valid", () => {
+    // Two dealer-required options that exclude each other: no selection holds.
+    const broken = withOption(withOption(base, 0, { required: true }), 2, {
+      required: true,
+      excludes: ["a#paintA"],
+    });
+    expectProblem([broken], "preset-valid", "a", "presets.required");
+  });
 });

@@ -9,6 +9,12 @@ import { presets } from "./presets.ts";
 import { discountedBase } from "./pricing.ts";
 import { formatEUR } from "./format.ts";
 import { fuelInfo } from "./fuels.ts";
+import {
+  normalizeSelection,
+  viewOf,
+  type SelectionChange,
+  type SelectionResult,
+} from "./rules.ts";
 
 export interface CarModel {
   /** brand + model, or "car:<id>" for an untagged car. */
@@ -133,14 +139,17 @@ function requiredIds(car: Car): Set<string> {
  *  - a key bundled by a tier selected on `to` stays selected and is priced
  *    by containedByMap / totalOptionsPrice like any bundled option, so it
  *    shows "Sisaldub" and isn't charged twice.
+ * Then the option rules repair the result on `to` (rules.ts): a carried pick
+ * whose requirement `to` lacks is dropped and reported in `change`.
  * Names play no part, so two options sharing a name stay apart. The result
  * only holds ids of `to`'s options. */
-export function carryOverSelection(
+export function carryOverWithChange(
   from: Car,
   to: Car,
   selectedIds: ReadonlySet<string>,
-): Set<string> {
+): SelectionResult {
   const result = requiredIds(to);
+  const carried = new Set<string>();
   const toOptions = to.options || [];
   const byKey = new Map(toOptions.map((o) => [o.key, o]));
   for (const option of from.options || []) {
@@ -151,10 +160,30 @@ export function carryOverSelection(
       for (const o of toOptions) if (o.group === target.group) result.delete(o.id);
     }
     result.add(target.id);
+    carried.add(target.id);
   }
-  return result;
+  const norm = normalizeSelection(to, result);
+  const byId = new Map(toOptions.map((o) => [o.id, o]));
+  const removed: SelectionChange["removed"] = [];
+  for (const id of carried) {
+    const reason = norm.removed.get(id);
+    if (!norm.ids.has(id) && reason) removed.push({ id, reason });
+  }
+  const groups = new Set(removed.map((r) => byId.get(r.id)?.group));
+  const added = [...viewOf(to, norm.ids).fitted]
+    .filter((id) => !carried.has(id) && groups.has(byId.get(id)?.group))
+    .filter((id) => byId.get(id)?.group !== undefined)
+    .map((id) => ({ id }));
+  return { ids: norm.ids, change: { removed, added } };
 }
-
+/** carryOverWithChange without the change report. */
+export function carryOverSelection(
+  from: Car,
+  to: Car,
+  selectedIds: ReadonlySet<string>,
+): Set<string> {
+  return carryOverWithChange(from, to, selectedIds).ids;
+}
 /** Option selection after `selectCar`: sibling variants carry choices over;
  * any other switch (including re-selecting the same car) starts from the
  * required preset, as before #8. */
@@ -163,7 +192,16 @@ export function selectionAfterCarSwitch(
   to: Car,
   selectedIds: ReadonlySet<string>,
 ): Set<string> {
+  return selectionAfterCarSwitchWithChange(from, to, selectedIds).ids;
+}
+/** selectionAfterCarSwitch plus what the rules took out of the carried
+ * choices, for the swap notice. */
+export function selectionAfterCarSwitchWithChange(
+  from: Car,
+  to: Car,
+  selectedIds: ReadonlySet<string>,
+): SelectionResult {
   return isSiblingVariant(from, to)
-    ? carryOverSelection(from, to, selectedIds)
-    : requiredIds(to);
+    ? carryOverWithChange(from, to, selectedIds)
+    : { ids: requiredIds(to), change: { removed: [], added: [] } };
 }

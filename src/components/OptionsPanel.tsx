@@ -333,7 +333,7 @@ export function OptionsPanel() {
   const transitionDispatch = useTransitionDispatch();
   const car = selectedCar(state);
   const selected = selectedOptions(state);
-  const containedBy = containedByMap(selected);
+  const containedBy = containedByMap(car, selected);
   const active = activePreset(car, state.selectedOptionIds, presets);
   const sections = optionSectionRows(car);
   const noOptions = !car.options || car.options.length === 0;

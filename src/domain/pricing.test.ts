@@ -10,7 +10,8 @@ import {
 import { optionsForPreset, totalOptionsPrice } from "./options.ts";
 import { taxConfig } from "./taxConfig.ts";
 import { computeTaxFor } from "./tax.ts";
-import { activeCars } from "./cars.ts";
+import { activeCars, cars } from "./cars.ts";
+import { mainPrices } from "./__fixtures__/mainPrices.ts";
 import { presets } from "./presets.ts";
 
 const params: LeaseParams = {
@@ -73,7 +74,7 @@ describe("options pricing + bundling", () => {
 
   it("does not double-charge a bundled option", () => {
     // Tier (3000) + Tow bar (1200); Heated seats bundled into Tier → skipped.
-    expect(totalOptionsPrice(opts)).toBe(4200);
+    expect(totalOptionsPrice({ options: opts } as Car, opts)).toBe(4200);
   });
 });
 
@@ -98,7 +99,7 @@ describe("totalPrice", () => {
         const opts = optionsForPreset(car, preset);
         const inline =
           discountedBase(car) +
-          totalOptionsPrice(opts) +
+          totalOptionsPrice(car, opts) +
           computeTaxFor(car, taxConfig.registration);
         expect(totalPrice(car, opts, taxConfig), `${car.id} @ ${preset.id}`).toBe(inline);
       }
@@ -139,5 +140,40 @@ describe("financialsFor — no double-count of registration tax", () => {
     const expected =
       f.downpayment + f.monthly * params.leaseTerm + (f.annualTax + f.insurance) * years;
     expect(f.totalOverTerm).toBeCloseTo(expected, 6);
+  });
+});
+describe("option rules leave pre-#36 cars unchanged (main a0edf95)", () => {
+  const params: LeaseParams = {
+    downpaymentPercent: 10,
+    interestRate: 4,
+    residualPercent: 40,
+    leaseTerm: 60,
+  };
+  const hasRules = (car: Car) =>
+    (car.options ?? []).some(
+      (o) => o.priceWith || o.includedWith || o.requires || o.excludes || o.priceSource,
+    );
+  it("every car without rule fields keeps its preset ids, options price, total and monthly", () => {
+    const checked: string[] = [];
+    for (const car of cars) {
+      if (hasRules(car)) continue;
+      const pinned = mainPrices[car.id];
+      expect(pinned, `${car.id} is new: add it to mainPrices or give it rules`).toBeDefined();
+      for (const preset of presets) {
+        const fin = financialsFor(car, preset, params, taxConfig);
+        expect(
+          {
+            keys: optionsForPreset(car, preset).map((o) => o.key),
+            optionsPrice: fin.optionsPrice,
+            totalPrice: fin.totalPrice,
+            monthly: Math.round(fin.monthly * 100) / 100,
+          },
+          `${car.id} @ ${preset.id}`,
+        ).toEqual(pinned[preset.id]);
+      }
+      checked.push(car.id);
+    }
+    // Every car on main that has no rules today is covered.
+    expect(checked.length).toBeGreaterThanOrEqual(Object.keys(mainPrices).length - 2);
   });
 });

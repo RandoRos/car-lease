@@ -22,7 +22,7 @@ export function FinancialSummary() {
   const car = selectedCar(state);
   const opts = selectedOptions(state);
   const discountedBase = discountedBaseOf(car);
-  const optionsPrice = totalOptionsPrice(opts);
+  const optionsPrice = totalOptionsPrice(car, opts);
   const regTax = computeTaxFor(car, taxConfig.registration);
   const annualTax = computeTaxFor(car, taxConfig.annual);
   const ins = insuranceFor(car);

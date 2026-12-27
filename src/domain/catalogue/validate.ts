@@ -26,6 +26,9 @@ import type {
   VariantOptionPatch,
 } from "./shared.ts";
 import { requiresClauses } from "./expand.ts";
+import { optionsForPreset } from "../options.ts";
+import { presets } from "../presets.ts";
+import { isValidSelection, normalizeSelection } from "../rules.ts";
 
 export type Rule =
   | "unique-car-id"
@@ -989,6 +992,21 @@ function checkCarRules(
         add("ranges", `${at}.priceWith[${j}].price`, `conditional price ${entry.price} must be a number ≥ 0`);
     });
   });
+  // preset-valid: every preset is a selection the rules accept as is, so
+  // applying it never shows a repaired (different) configuration.
+  if (options.length) {
+    for (const preset of presets) {
+      const ids = new Set(optionsForPreset(car, preset).map((o) => o.id));
+      const again = normalizeSelection(car, ids).ids;
+      const stable = again.size === ids.size && [...ids].every((x) => again.has(x));
+      if (!isValidSelection(car, ids) || !stable)
+        add(
+          "preset-valid",
+          `presets.${preset.id}`,
+          `the "${preset.id}" preset is not a valid, stable selection under the option rules`,
+        );
+    }
+  }
   // required-compatible: dealer-required options are always fitted, so they
   // must fit together and their own requirements must hold without a user
   // pick.
