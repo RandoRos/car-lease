@@ -96,22 +96,7 @@ interface KnownIssue {
 // Problems in today's data that need values from the owner. Each one shows as
 // a todo. Remove the entry in the PR that fixes it: a stale entry fails the
 // test, so this list can't rot. Never "fix" an entry by inventing a value.
-const KNOWN_ISSUES: KnownIssue[] = [
-  {
-    rule: "local-image-exists",
-    carId: "bmw_x5_40",
-    path: "images.recommended",
-    ref: "#11",
-    why: "/images/bmw_x5_30d-recommended.jpg is not in public/",
-  },
-  {
-    rule: "local-image-exists",
-    carId: "bmw_x5_40",
-    path: "images.full",
-    ref: "#11",
-    why: "/images/bmw_x5_50e-full.jpg is not in public/",
-  },
-];
+const KNOWN_ISSUES: KnownIssue[] = [];
 
 const matches = (p: Problem, k: KnownIssue) =>
   p.rule === k.rule && p.carId === k.carId && p.path === k.path;
