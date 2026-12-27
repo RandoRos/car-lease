@@ -15,3 +15,13 @@ export function formatDelta(value: number): string {
   const sign = value > 0 ? "+" : value < 0 ? "-" : "";
   return sign + eurFmt.format(Math.abs(Number(value)));
 }
+
+// Interest rates in the same locale: "3,90 %" (percent points in, 2 decimals).
+const pctFmt = new Intl.NumberFormat("et-EE", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function formatPercent(value: number): string {
+  return pctFmt.format(Number(value)) + "\u00a0%";
+}
