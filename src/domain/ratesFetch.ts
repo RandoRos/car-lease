@@ -3,10 +3,15 @@ import { rates } from "./rates.ts";
 // Fetch the current 3-month EURIBOR from the ECB Statistical Data Warehouse.
 // On success we update `rates.euribor3m` in-place; on failure (CORS, series
 // change, offline) we quietly keep the hardcoded value from rates.ts.
-// Cached in localStorage for 12 hours so we don't hit ECB on every reload.
+// Cached in localStorage for 12 hours so we don't hit ECB on every reload: a
+// fresh cache is applied and the network is skipped (#40). The series is
+// monthly, so a value up to 12 h old is as good as a live one.
 
 const CACHE_KEY = "carlease:euribor3m";
 const CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+// A hung ECB request would otherwise keep the caption on the hardcoded value
+// without "fetch failed" for as long as the tab stays open.
+const FETCH_TIMEOUT_MS = 8000;
 
 // ECB SDW series for 3-month EURIBOR. Monthly frequency (M.) — the daily
 // series (D.…EURIBOR3MD_.HSTA) was retired and now 404s; monthly still
@@ -49,7 +54,10 @@ interface EcbResult {
 }
 
 async function fetchFromECB(): Promise<EcbResult> {
-  const res = await fetch(ECB_URL, { headers: { Accept: "application/json" } });
+  const res = await fetch(ECB_URL, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error("ECB HTTP " + res.status);
   const json = await res.json();
   // SDMX-JSON: observation at
@@ -79,7 +87,7 @@ function applyRate(value: number, source: string, date: string | null): void {
 }
 
 // Kick off the refresh. `onChange` fires whenever the applied value differs
-// from the previous one so a caller can re-render / re-derive rates.
+// from the hardcoded one so a caller can re-render / re-derive rates.
 export async function refreshEuribor(onChange?: () => void): Promise<void> {
   const hardcoded = rates.euribor3m;
 
@@ -87,6 +95,7 @@ export async function refreshEuribor(onChange?: () => void): Promise<void> {
   if (cached && typeof cached.value === "number") {
     applyRate(cached.value, (cached.source || "cache") + " (cached)", null);
     if (cached.value !== hardcoded) onChange?.();
+    return;
   }
 
   try {
@@ -95,10 +104,8 @@ export async function refreshEuribor(onChange?: () => void): Promise<void> {
     writeCache(value, "ECB SDW");
     if (value !== hardcoded) onChange?.();
   } catch (e) {
-    // Silent fallback — leave whatever was applied (cache or hardcoded).
+    // Silent fallback (a timeout included): the hardcoded value stays.
     console.warn("EURIBOR live fetch failed:", e instanceof Error ? e.message : e);
-    if (!cached) {
-      rates.euribor3mSource = "hardcoded (fetch failed)";
-    }
+    rates.euribor3mSource = "hardcoded (fetch failed)";
   }
 }

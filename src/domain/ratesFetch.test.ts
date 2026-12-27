@@ -123,36 +123,41 @@ describe("refreshEuribor: live ECB fetch", () => {
 });
 
 describe("refreshEuribor: cache", () => {
-  it("applies a fresh cache before the network call", async () => {
+  // #40 reversed the old "apply the cache, then fetch anyway" behaviour: a
+  // fresh cache now short-circuits the network.
+  it("applies a fresh cache and skips the network", async () => {
     seedCache(2.2, 1 * HOUR);
-    let rateDuringFetch: number | undefined;
-    let sourceDuringFetch: string | undefined;
-    fetchMock.mockImplementation(async () => {
-      rateDuringFetch = rates.euribor3m;
-      sourceDuringFetch = rates.euribor3mSource;
-      return jsonResponse(ecbPayload(2.3));
-    });
+    fetchMock.mockResolvedValue(jsonResponse(ecbPayload(2.3)));
 
     await refreshEuribor();
 
-    expect(rateDuringFetch).toBe(2.2);
-    expect(sourceDuringFetch).toBe("ECB SDW (cached)");
-    // The live value then wins over the cache.
-    expect(rates.euribor3m).toBe(2.3);
-    expect(rates.euribor3mSource).toBe("ECB SDW");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(rates.euribor3m).toBe(2.2);
+    expect(rates.euribor3mSource).toBe("ECB SDW (cached)");
   });
 
-  it("keeps a fresh cached value when the fetch fails", async () => {
+  it("an 11 h cache is fresh: no fetch", async () => {
     seedCache(2.2, 11 * HOUR);
     fetchMock.mockResolvedValue(jsonResponse({}, 503));
 
     await refreshEuribor();
 
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(rates.euribor3m).toBe(2.2);
     expect(rates.euribor3mSource).toBe("ECB SDW (cached)");
   });
 
-  it("ignores a cache older than 12h", async () => {
+  it("a cache exactly 12 h old is still fresh: no fetch", async () => {
+    seedCache(2.2, 12 * HOUR);
+
+    await refreshEuribor();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(rates.euribor3m).toBe(2.2);
+    expect(rates.euribor3mSource).toBe("ECB SDW (cached)");
+  });
+
+  it("ignores a cache older than 12h and fetches", async () => {
     seedCache(2.2, 12 * HOUR + 1);
     let rateDuringFetch: number | undefined;
     fetchMock.mockImplementation(async () => {
@@ -162,6 +167,7 @@ describe("refreshEuribor: cache", () => {
 
     await refreshEuribor();
 
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(rateDuringFetch).toBe(HARDCODED);
     expect(rates.euribor3m).toBe(HARDCODED);
     expect(rates.euribor3mSource).toBe("hardcoded (fetch failed)");
@@ -222,7 +228,7 @@ describe("refreshEuribor: onChange", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  it("fires for a differing cached value even when the fetch then fails", async () => {
+  it("fires once for a differing fresh cached value, without fetching", async () => {
     seedCache(HARDCODED + 0.1, 1 * HOUR);
     fetchMock.mockResolvedValue(jsonResponse({}, 500));
     const onChange = vi.fn();
@@ -230,15 +236,55 @@ describe("refreshEuribor: onChange", () => {
     await refreshEuribor(onChange);
 
     expect(onChange).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("does not fire when cache and live both equal the hardcoded rate", async () => {
+  it("does not fire, and does not fetch, when a fresh cache equals the hardcoded rate", async () => {
     seedCache(HARDCODED, 1 * HOUR);
     fetchMock.mockResolvedValue(jsonResponse(ecbPayload(HARDCODED)));
     const onChange = vi.fn();
 
     await refreshEuribor(onChange);
 
+    expect(onChange).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("refreshEuribor: timeout", () => {
+  it("passes an 8 s AbortSignal.timeout signal to fetch", async () => {
+    const controller = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    fetchMock.mockResolvedValue(jsonResponse(ecbPayload(2.034)));
+
+    await refreshEuribor();
+
+    expect(timeout).toHaveBeenCalledWith(8000);
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.signal).toBe(controller.signal);
+  });
+
+  it("a timed-out fetch keeps the hardcoded rate, writes no cache and does not fire", async () => {
+    const controller = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    // What fetch rejects with when the timeout signal aborts it.
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal!.addEventListener("abort", () =>
+            reject(new DOMException("signal timed out", "TimeoutError")),
+          );
+        }),
+    );
+    const onChange = vi.fn();
+
+    const pending = refreshEuribor(onChange);
+    controller.abort();
+    await pending;
+
+    expect(rates.euribor3m).toBe(HARDCODED);
+    expect(rates.euribor3mSource).toBe("hardcoded (fetch failed)");
+    expect(storage.getItem(CACHE_KEY)).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 });
