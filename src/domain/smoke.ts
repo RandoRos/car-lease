@@ -72,3 +72,24 @@ export function smokeVerdict(
   );
   return { exitCode: failed ? 1 : 0, lines };
 }
+
+/** #40: the summary, the TCO heading and the mobile bar render one all-in
+ * delta, each tagged `data-allin-delta`. Passes when all `expected` places
+ * are present and agree. */
+export function allInDeltaCheck(
+  values: readonly string[],
+  expected = 3,
+): { ok: boolean; detail: string } {
+  const distinct = [...new Set(values)];
+  const ok = values.length === expected && distinct.length === 1;
+  return { ok, detail: `${values.length} places: ${distinct.join(" | ") || "none"}` };
+}
+
+/** The one column header carrying aria-sort, as "label direction"; null when
+ * none or more than one does (ARIA allows only one sorted column). */
+export function activeSort(
+  headers: readonly { label: string; sort: string | null }[],
+): string | null {
+  const active = headers.filter((h) => h.sort);
+  return active.length === 1 ? `${active[0].label} ${active[0].sort}` : null;
+}
