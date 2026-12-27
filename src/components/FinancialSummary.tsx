@@ -1,16 +1,15 @@
 import { formatDelta, formatEUR } from "../domain/format.ts";
-import {
-  discountedBase as discountedBaseOf,
-  leaseBreakdown,
-  totalPrice as totalPriceOf,
-} from "../domain/pricing.ts";
-import { totalOptionsPrice } from "../domain/options.ts";
+import { discountedBase as discountedBaseOf } from "../domain/pricing.ts";
 import { viewOf } from "../domain/rules.ts";
 import { selectionHasEstimate } from "../domain/optionState.ts";
-import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
-import { computeTaxFor } from "../domain/tax.ts";
-import { taxConfig } from "../domain/taxConfig.ts";
-import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+import { comparisonCaveats, currentCosts } from "../domain/tco.ts";
+import {
+  selectedAllIn,
+  selectedCar,
+  selectedComparison,
+  selectedOptions,
+  useAppState,
+} from "../store/store.tsx";
 import { Badge } from "./ui/Badge.tsx";
 import { AnimatedNumber } from "./ui/AnimatedNumber.tsx";
 
@@ -19,51 +18,37 @@ const deltaClsLight = (d: number) =>
 const deltaClsMuted = (d: number) =>
   d > 0 ? "text-red-300" : d < 0 ? "text-green-300" : "text-gray-500";
 
+function NotQuoted() {
+  return (
+    <Badge tone="graySoft" size="xs">
+      Pole hinnatud
+    </Badge>
+  );
+}
+
 export function FinancialSummary() {
-  const { state } = useStore();
+  const state = useAppState();
   const car = selectedCar(state);
   const opts = selectedOptions(state);
   const discountedBase = discountedBaseOf(car);
-  const optionsPrice = totalOptionsPrice(car, opts);
   // Some option is priced from the BMW.de list (#36), not an Estonian price.
   const optionsEstimated = selectionHasEstimate(
     opts,
     viewOf(car, state.selectedOptionIds),
   );
-  const regTax = computeTaxFor(car, taxConfig.registration);
-  const annualTax = computeTaxFor(car, taxConfig.annual);
-  const ins = insuranceFor(car);
-  const currentIns = insuranceForCurrent(state.currentCar);
-  const mtpl = ins.mtplAnnual; // annual €
-  const kaskoMo = ins.kaskoMonthly; // monthly €
-  const insurance = ins.annual; // combined annual €
-  const currentMtpl = currentIns.mtplAnnual;
-  const currentKaskoMo = currentIns.kaskoMonthly;
-  const currentInsurance = currentIns.annual;
-  const mtplDelta = mtpl - currentMtpl;
-  const kaskoDelta = kaskoMo - currentKaskoMo; // monthly delta
-  const insuranceDelta = insurance - currentInsurance;
+  // One selector for every number here, the TCO panel and the mobile bar
+  // (#40), so they can't disagree.
+  const fin = selectedAllIn(state);
+  const cmp = selectedComparison(state);
+  const cur = currentCosts(state.currentCar);
+  const ins = fin.insurance;
+  const insPartial = !ins.known && (ins.mtplKnown || ins.kaskoKnown);
+  const caveats = comparisonCaveats(cmp);
 
-  // optionsPrice / regTax above are display lines only; the financed total
-  // comes from pricing.ts so it can't drift from LeaseParams and Tco.
-  const totalPrice = totalPriceOf(car, opts, taxConfig);
-  const { downpayment, residual, financed, monthly } = leaseBreakdown(
-    totalPrice,
-    state,
-  );
-  const annualTaxDelta = annualTax - state.currentCar.annualTax;
-  const monthlyDelta = monthly - state.currentCar.monthlyPayment;
-
-  const annualDeltaCls =
-    annualTaxDelta > 0
-      ? "text-red-400"
-      : annualTaxDelta < 0
-        ? "text-green-400"
-        : "text-gray-500";
   const monthlyDeltaCls =
-    monthlyDelta > 0
+    cmp.delta > 0
       ? "bg-red-500/20 text-red-200"
-      : monthlyDelta < 0
+      : cmp.delta < 0
         ? "bg-green-500/20 text-green-200"
         : "bg-white/10 text-blue-100";
 
@@ -84,6 +69,7 @@ export function FinancialSummary() {
       <h2 className="text-lg font-bold mb-2 border-b border-gray-700 pb-2">
         Financial Summary
       </h2>
+
       <div className="space-y-2.5 text-sm">
         <div className="flex justify-between items-center">
           <span className="text-gray-400">Base Price</span>
@@ -103,7 +89,7 @@ export function FinancialSummary() {
             {optionsEstimated && estBadge}
           </span>
           <span className="font-medium text-blue-400">
-            +{formatEUR(optionsPrice)}
+            +{formatEUR(fin.optionsPrice)}
           </span>
         </div>
         <div className="flex justify-between items-center border-b border-gray-700 pb-2.5">
@@ -112,16 +98,15 @@ export function FinancialSummary() {
             {estBadge}
           </span>
           <span className="font-medium text-blue-400">
-            +{formatEUR(regTax)}
+            +{formatEUR(fin.regTax)}
           </span>
         </div>
-
         <div className="flex justify-between items-end">
           <span className="text-gray-300 font-semibold text-base">
             Total Vehicle Price
           </span>
           <AnimatedNumber
-            value={totalPrice}
+            value={fin.totalPrice}
             format={formatEUR}
             animateKey={animateKey}
             className="text-2xl font-bold text-white"
@@ -133,17 +118,17 @@ export function FinancialSummary() {
             <span className="text-gray-400">
               Downpayment ({state.downpaymentPercent}%)
             </span>
-            <span className="font-medium">{formatEUR(downpayment)}</span>
+            <span className="font-medium">{formatEUR(fin.downpayment)}</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-gray-400">Financed Amount</span>
-            <span className="font-medium">{formatEUR(financed)}</span>
+            <span className="font-medium">{formatEUR(fin.financed)}</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-gray-400">
               Residual Value ({state.residualPercent}%)
             </span>
-            <span className="font-medium">{formatEUR(residual)}</span>
+            <span className="font-medium">{formatEUR(fin.residual)}</span>
           </div>
         </div>
 
@@ -154,9 +139,9 @@ export function FinancialSummary() {
               {estBadge}
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="font-medium">{formatEUR(annualTax)}</span>
-              <span className={"text-xs font-semibold " + annualDeltaCls}>
-                {formatDelta(annualTaxDelta)}
+              <span className="font-medium">{formatEUR(fin.annualTax)}</span>
+              <span className={"text-xs font-semibold " + deltaClsLight(cmp.parts.annualTax)}>
+                {formatDelta(cmp.parts.annualTax)}
               </span>
             </div>
           </div>
@@ -167,68 +152,87 @@ export function FinancialSummary() {
             <span className="text-gray-300 font-semibold text-base flex items-center gap-2">
               Kindlustus
             </span>
-            <div className="flex items-baseline gap-2">
-              <span className="font-medium">
-                {formatEUR(insurance)}
-                <span className="text-gray-500 text-xs">/yr</span>
-              </span>
-              <span
-                className={
-                  "text-xs font-semibold " + deltaClsLight(insuranceDelta)
-                }
-              >
-                {formatDelta(insuranceDelta)}
-              </span>
-            </div>
+            {ins.known || insPartial ? (
+              <div className="flex items-baseline gap-2">
+                <span className="font-medium">
+                  {formatEUR(ins.annual)}
+                  <span className="text-gray-500 text-xs">/yr</span>
+                </span>
+                {cmp.parts.insurance != null ? (
+                  <span className={"text-xs font-semibold " + deltaClsLight(cmp.parts.insurance)}>
+                    {formatDelta(cmp.parts.insurance)}
+                  </span>
+                ) : (
+                  <Badge tone="graySoft" size="xs">
+                    osaline
+                  </Badge>
+                )}
+              </div>
+            ) : (
+              <NotQuoted />
+            )}
           </div>
           <div className="flex justify-between items-center text-xs">
             <span className="text-gray-400">Liikluskindlustus (MTPL)</span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-gray-300">
-                {formatEUR(mtpl)}
-                <span className="text-gray-500">/yr</span>
-              </span>
-              <span className={"font-semibold " + deltaClsMuted(mtplDelta)}>
-                {formatDelta(mtplDelta)}
-              </span>
-            </div>
+            {cmp.parts.mtpl != null ? (
+              <div className="flex items-baseline gap-2">
+                <span className="text-gray-300">
+                  {formatEUR(ins.mtplAnnual)}
+                  <span className="text-gray-500">/yr</span>
+                </span>
+                <span className={"font-semibold " + deltaClsMuted(cmp.parts.mtpl)}>
+                  {formatDelta(cmp.parts.mtpl)}
+                </span>
+              </div>
+            ) : (
+              <NotQuoted />
+            )}
           </div>
           <div className="flex justify-between items-center text-xs">
             <span className="text-gray-400">Kasko</span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-gray-300">
-                {formatEUR(kaskoMo)}
-                <span className="text-gray-500">/mo</span>
-              </span>
-              <span className={"font-semibold " + deltaClsMuted(kaskoDelta)}>
-                {formatDelta(kaskoDelta)}
-                <span className="text-gray-500">/mo</span>
-              </span>
-            </div>
+            {cmp.parts.kasko != null ? (
+              <div className="flex items-baseline gap-2">
+                <span className="text-gray-300">
+                  {formatEUR(ins.kaskoMonthly)}
+                  <span className="text-gray-500">/mo</span>
+                </span>
+                <span className={"font-semibold " + deltaClsMuted(cmp.parts.kasko)}>
+                  {formatDelta(cmp.parts.kasko)}
+                  <span className="text-gray-500">/mo</span>
+                </span>
+              </div>
+            ) : (
+              <NotQuoted />
+            )}
           </div>
         </div>
 
         <div className="mt-3 bg-linear-to-br from-blue-600 to-blue-800 p-4 rounded-xl shadow-inner border border-blue-500/30">
           <div className="text-blue-100 text-sm font-medium mb-1 uppercase tracking-wider">
-            Est. Monthly Payment
+            Kokku kuus (all-in)
           </div>
           <div className="flex items-baseline gap-3 flex-wrap [view-transition-name:monthly-summary]">
             <AnimatedNumber
-              value={monthly}
+              value={fin.allIn}
               format={formatEUR}
               animateKey={animateKey}
               className="text-4xl font-extrabold tracking-tight"
             />
             <span
+              data-allin-delta={formatDelta(cmp.delta)}
               className={
                 "text-sm font-bold px-2 py-0.5 rounded-full " + monthlyDeltaCls
               }
             >
-              {formatDelta(monthlyDelta)}/mo
+              {formatDelta(cmp.delta)}/mo vs current
             </span>
           </div>
+          {caveats.length > 0 && (
+            <div className="text-amber-200 text-xs mt-1">{caveats.join(" · ")}</div>
+          )}
           <div className="text-blue-200 text-xs mt-1">
-            vs {formatEUR(state.currentCar.monthlyPayment)} current
+            Liising {formatEUR(fin.lease)}/mo · {formatDelta(cmp.leaseDelta)}/mo vs
+            current {formatEUR(cur.lease)}
           </div>
           <div className="text-blue-200 text-xs mt-1.5 flex items-center">
             <svg
@@ -245,7 +249,7 @@ export function FinancialSummary() {
                 d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            Based on {state.interestRate.toFixed(1)}% interest over{" "}
+            Based on {fin.interestRate.toFixed(1)}% interest over{" "}
             {state.leaseTerm} months
           </div>
         </div>

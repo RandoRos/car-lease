@@ -1,214 +1,177 @@
 import type { ReactNode } from "react";
 import { formatDelta, formatEUR } from "../domain/format.ts";
-import { leaseBreakdown, totalPrice } from "../domain/pricing.ts";
-import { computeTaxFor } from "../domain/tax.ts";
-import { taxConfig } from "../domain/taxConfig.ts";
-import { insuranceFor, insuranceForCurrent } from "../domain/insurance.ts";
-import type { CurrentCar } from "../domain/types.ts";
-import type { AppState } from "../store/store.tsx";
-import { selectedCar, selectedOptions, useStore } from "../store/store.tsx";
+import { comparisonCaveats, currentCosts } from "../domain/tco.ts";
+import {
+  selectedAllIn,
+  selectedCar,
+  selectedComparison,
+  useAppState,
+} from "../store/store.tsx";
 import { Badge } from "./ui/Badge.tsx";
 import { CollapsiblePanel } from "./ui/Panel.tsx";
 import { BaselineForm } from "./BaselineForm.tsx";
 
-interface TcoRow {
-  label: string;
-  lease: number;
-  annualTax: number;
-  mtpl: number;
-  kasko: number;
-  insurance: number;
-  fuel: number;
-  maintenance: number;
-  other: number;
-  monthly: number;
-  yearly: number;
-}
-
-function computeConfigured(state: AppState): TcoRow {
-  const car = selectedCar(state);
-  const opts = selectedOptions(state);
-  const price = totalPrice(car, opts, taxConfig);
-  const { monthly } = leaseBreakdown(price, state);
-  const annualTax = computeTaxFor(car, taxConfig.annual);
-  const ins = insuranceFor(car);
-  const mtpl = ins.mtplAnnual;
-  const kasko = ins.kaskoMonthly; // monthly €
-  const insurance = ins.annual; // combined annual €
-  const monthlyTotal = monthly + (annualTax + insurance) / 12;
-  return {
-    label: car.name,
-    lease: monthly,
-    annualTax,
-    mtpl,
-    kasko,
-    insurance,
-    fuel: 0,
-    maintenance: 0,
-    other: 0,
-    monthly: monthlyTotal,
-    yearly: monthlyTotal * 12,
-  };
-}
-
-function computeCurrent(c: CurrentCar): TcoRow {
-  const lease = c.monthlyPayment || 0;
-  const annualTax = c.annualTax || 0;
-  const ins = insuranceForCurrent(c);
-  const mtpl = ins.mtplAnnual;
-  const kasko = ins.kaskoMonthly; // monthly €
-  const insurance = ins.annual; // combined annual €
-  const fuel = c.fuelPerMonth || 0;
-  const maintenance = c.maintenancePerMonth || 0;
-  const other = c.otherPerMonth || 0;
-  const monthlyTotal =
-    lease + fuel + maintenance + other + (annualTax + insurance) / 12;
-  return {
-    label: c.label || "Current car",
-    lease,
-    annualTax,
-    mtpl,
-    kasko,
-    insurance,
-    fuel,
-    maintenance,
-    other,
-    monthly: monthlyTotal,
-    yearly: monthlyTotal * 12,
-  };
-}
-
-function Line({ label, value }: { label: string; value: number }) {
+function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex justify-between text-xs">
       <span className="text-gray-500">{label}</span>
-      <span className="text-gray-700 font-medium">{formatEUR(value)}</span>
+      <span className="text-gray-700 font-medium">{children}</span>
     </div>
   );
 }
 
-function deltaCls(d: number | null): string {
-  return d == null
-    ? ""
-    : d > 0
-      ? "text-red-600"
-      : d < 0
-        ? "text-green-600"
-        : "text-gray-400";
+function NotQuoted() {
+  return (
+    <Badge tone="gray" size="xs">
+      Pole hinnatud
+    </Badge>
+  );
 }
 
-function TcoCard({
-  row,
-  deltaVsMonthly,
-  deltaVsYearly,
-  isConfigured,
-  children,
+function deltaCls(d: number): string {
+  return d > 0 ? "text-red-600" : d < 0 ? "text-green-600" : "text-gray-400";
+}
+
+function Figure({
+  label,
+  value,
+  delta,
+  unit,
 }: {
-  row: TcoRow;
-  deltaVsMonthly: number | null;
-  deltaVsYearly: number | null;
-  isConfigured: boolean;
-  children?: ReactNode;
+  label: string;
+  value: number;
+  delta?: number;
+  unit?: string;
 }) {
   return (
-    <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="font-semibold text-gray-900">{row.label}</span>
-        {isConfigured ? (
-          <Badge tone="blue" size="xs" uppercase>
-            Configured
-          </Badge>
-        ) : (
-          <Badge tone="gray" size="xs" uppercase>
-            Current
-          </Badge>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="p-3 rounded-lg bg-white border border-gray-100">
-          <div className="text-[10px] uppercase tracking-wider text-gray-400">
-            Per month
-          </div>
-          <div className="text-2xl font-extrabold text-gray-900 mt-0.5">
-            {formatEUR(row.monthly)}
-          </div>
-          {deltaVsMonthly != null && (
-            <div className={"text-xs font-semibold mt-0.5 " + deltaCls(deltaVsMonthly)}>
-              {formatDelta(deltaVsMonthly)}/mo vs current
-            </div>
-          )}
+    <div className="p-3 rounded-lg bg-white border border-gray-100">
+      <div className="text-[10px] uppercase tracking-wider text-gray-400">{label}</div>
+      <div className="text-2xl font-extrabold text-gray-900 mt-0.5">{formatEUR(value)}</div>
+      {delta != null && (
+        <div className={"text-xs font-semibold mt-0.5 " + deltaCls(delta)}>
+          {formatDelta(delta)}/{unit} vs current
         </div>
-        <div className="p-3 rounded-lg bg-white border border-gray-100">
-          <div className="text-[10px] uppercase tracking-wider text-gray-400">
-            Per year
-          </div>
-          <div className="text-2xl font-extrabold text-gray-900 mt-0.5">
-            {formatEUR(row.yearly)}
-          </div>
-          {deltaVsYearly != null && (
-            <div className={"text-xs font-semibold mt-0.5 " + deltaCls(deltaVsYearly)}>
-              {formatDelta(deltaVsYearly)}/yr vs current
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="pt-2 border-t border-gray-200 space-y-1">
-        <Line label="Lease / loan (€/mo)" value={row.lease} />
-        <Line label="Aastamaks (€/yr)" value={row.annualTax} />
-        <Line label="Liikluskindlustus (€/yr)" value={row.mtpl} />
-        <Line label="Kasko (€/mo)" value={row.kasko} />
-        {row.fuel > 0 && <Line label="Fuel / charging (€/mo)" value={row.fuel} />}
-        {row.maintenance > 0 && (
-          <Line label="Maintenance (€/mo)" value={row.maintenance} />
-        )}
-        {row.other > 0 && <Line label="Other (€/mo)" value={row.other} />}
-      </div>
-      {children}
+      )}
+    </div>
+  );
+}
+
+function CardHead({ label, configured }: { label: string; configured: boolean }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="font-semibold text-gray-900">{label}</span>
+      {configured ? (
+        <Badge tone="blue" size="xs" uppercase>
+          Configured
+        </Badge>
+      ) : (
+        <Badge tone="gray" size="xs" uppercase>
+          Current
+        </Badge>
+      )}
     </div>
   );
 }
 
 export function Tco() {
-  const { state } = useStore();
-  const configured = computeConfigured(state);
-  const current = computeCurrent(state.currentCar);
-  const deltaMonthly = configured.monthly - current.monthly;
-  const deltaYearly = configured.yearly - current.yearly;
+  const state = useAppState();
+  const car = selectedCar(state);
+  // The same selectors as the Financial Summary and the mobile bar (#40).
+  const fin = selectedAllIn(state);
+  const cmp = selectedComparison(state);
+  const cur = currentCosts(state.currentCar);
+  const caveats = comparisonCaveats(cmp);
+  const ins = fin.insurance;
+  const insExcluded = cmp.excludes.mtpl || cmp.excludes.kasko;
+  const hasRunning = cur.running.total > 0;
 
-  // Collapsed by default (#24) to keep the page short, with the configured
-  // monthly total and its delta in the heading so the key figure stays in
-  // view without opening it.
+  // Collapsed by default (#24) to keep the page short, with the all-in figure
+  // and its delta in the heading so the key number stays in view.
   const summary = (
-    <div className="flex items-baseline gap-2 text-sm">
-      <span className="text-xs text-gray-500">Per month</span>
-      <span className="font-bold text-gray-900">{formatEUR(configured.monthly)}</span>
-      <span className={"text-xs font-semibold " + deltaCls(deltaMonthly)}>
-        {formatDelta(deltaMonthly)}/mo vs current
+    <div className="flex items-baseline flex-wrap gap-x-2 text-sm">
+      <span className="text-xs text-gray-500">Kokku kuus</span>
+      <span className="font-bold text-gray-900">{formatEUR(fin.allIn)}</span>
+      <span data-allin-delta={formatDelta(cmp.delta)} className={"text-xs font-semibold " + deltaCls(cmp.delta)}>
+        {formatDelta(cmp.delta)}/mo vs current
       </span>
+      {caveats.length > 0 && (
+        <span className="text-xs text-amber-700">{caveats.join(" · ")}</span>
+      )}
     </div>
   );
 
   return (
     <CollapsiblePanel title="Total Cost of Ownership" summary={summary}>
       <p className="text-xs text-gray-500 mb-3">
-        All recurring costs pro-rated. Edit your current-car numbers in the
-        Current card (saved in this browser).
+        Kokku kuus = Liising + Aastamaks / 12 + kindlustus / 12. The comparison
+        counts only what is known for both cars: an insurance part without a
+        quote is left out on both sides, and fuel, maintenance and other costs
+        aren&rsquo;t modelled for the configured car yet. Edit your current-car
+        numbers in the Current card (saved in this browser).
       </p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <TcoCard
-          row={configured}
-          deltaVsMonthly={deltaMonthly}
-          deltaVsYearly={deltaYearly}
-          isConfigured
-        />
-        <TcoCard
-          row={current}
-          deltaVsMonthly={null}
-          deltaVsYearly={null}
-          isConfigured={false}
-        >
+        <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 space-y-3">
+          <CardHead label={car.name} configured />
+          <div className="grid grid-cols-2 gap-3">
+            <Figure label="Kokku kuus" value={fin.allIn} delta={cmp.delta} unit="mo" />
+            <Figure label="Aastas" value={fin.allIn * 12} delta={cmp.delta * 12} unit="yr" />
+          </div>
+          {caveats.length > 0 && (
+            <div className="text-xs text-amber-700">{caveats.join(" · ")}</div>
+          )}
+          <div className="pt-2 border-t border-gray-200 space-y-1">
+            <Line label="Liising (€/mo)">{formatEUR(fin.lease)}</Line>
+            <Line label="Aastamaks (€/yr)">{formatEUR(fin.annualTax)}</Line>
+            <Line label="Liikluskindlustus (€/yr)">
+              {ins.mtplKnown ? formatEUR(ins.mtplAnnual) : <NotQuoted />}
+            </Line>
+            <Line label="Kasko (€/mo)">
+              {ins.kaskoKnown ? formatEUR(ins.kaskoMonthly) : <NotQuoted />}
+            </Line>
+            {hasRunning && (
+              <Line label="Kütus / hooldus / muu">— (pole modelleeritud)</Line>
+            )}
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl border border-gray-200 bg-gray-50/60 space-y-3">
+          <CardHead label={state.currentCar.label || "Current car"} configured={false} />
+          <div className="grid grid-cols-2 gap-3">
+            <Figure label="Kokku kuus" value={cur.allIn} />
+            <Figure label="Aastas" value={cur.allIn * 12} />
+          </div>
+          {(insExcluded || hasRunning) && (
+            <div className="space-y-0.5 text-xs text-gray-500">
+              {insExcluded && (
+                <div>
+                  Võrdluses: <span className="font-medium text-gray-700">{formatEUR(cmp.current)}/mo</span>
+                </div>
+              )}
+              {hasRunning && (
+                <div>
+                  Koos kütuse/hoolduse/muuga:{" "}
+                  <span className="font-medium text-gray-700">{formatEUR(cur.allInWithRunning)}/mo</span>
+                </div>
+              )}
+            </div>
+          )}
+          <div className="pt-2 border-t border-gray-200 space-y-1">
+            <Line label="Liising (€/mo)">{formatEUR(cur.lease)}</Line>
+            <Line label="Aastamaks (€/yr)">{formatEUR(cur.annualTax)}</Line>
+            <Line label="Liikluskindlustus (€/yr)">{formatEUR(cur.insurance.mtplAnnual)}</Line>
+            <Line label="Kasko (€/mo)">{formatEUR(cur.insurance.kaskoMonthly)}</Line>
+            {cur.running.fuel > 0 && (
+              <Line label="Fuel / charging (€/mo)">{formatEUR(cur.running.fuel)}</Line>
+            )}
+            {cur.running.maintenance > 0 && (
+              <Line label="Maintenance (€/mo)">{formatEUR(cur.running.maintenance)}</Line>
+            )}
+            {cur.running.other > 0 && (
+              <Line label="Other (€/mo)">{formatEUR(cur.running.other)}</Line>
+            )}
+          </div>
           <BaselineForm />
-        </TcoCard>
+        </div>
       </div>
     </CollapsiblePanel>
   );
