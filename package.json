@@ -13,9 +13,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
+    "check": "npm run typecheck && npm test",
     "images:fetch": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/fetch-images.mjs",
     "bmw:ee": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/bmw-ee-config.mjs",
-    "smoke": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/smoke.mjs"
+    "smoke": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/smoke.mjs",
+    "gh": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/gh.mjs"
   },
   "dependencies": {
     "react": "^19.3.0",
