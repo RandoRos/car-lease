@@ -1,7 +1,7 @@
 {
   "name": "ops",
   "description": "Low-cost runner for mechanical car-lease steps (#49): scripts/gh.mjs and npm run check/build/smoke/images:fetch. Runs the given commands, reports their result in at most 10 lines. Never edits files or fixes code.",
-  "model": "claude-haiku-4.5",
+  "model": "claude-haiku-5.5",
   "tools": ["read", "shell"],
   "includeMcpJson": false,
   "permissions": {
