@@ -8,7 +8,6 @@ import { isStructurallyLocked, optionsForPreset } from "./options.ts";
 import { presets } from "./presets.ts";
 import { discountedBase } from "./pricing.ts";
 import { formatEUR } from "./format.ts";
-import { fuelInfo } from "./fuels.ts";
 import {
   normalizeSelection,
   viewOf,
@@ -97,19 +96,29 @@ export function variantLabel(car: Car): string {
   return car.name;
 }
 
-/** One line per variant in the dropdown, e.g.
- * "M50 · 69 790,00 € · 293 kW · Petrol". A native <option> holds text only,
- * so the fuel is spelled out instead of the badge. Name and price come first
- * because the closed select on a narrow card clips the tail, and the card
- * already shows kW and fuel for the shown variant. */
+/** A picker card title: `name` in the title weight, `variant` (if any) after
+ * it in a lighter weight, so the model still reads as the group (#30). */
+export interface CardTitle {
+  name: string;
+  variant?: string;
+}
+
+/** Title for the card showing `car` of `model`: "BMW i3" + "40 xDrive" on a
+ * multi-variant card, the full car name on a single-variant one. A variant
+ * whose name doesn't start with the model shows its full name alone, since
+ * "BMW X3" + "X3 M50" would repeat the model. */
+export function cardTitle(model: CarModel, car: Car): CardTitle {
+  if (model.variants.length < 2) return { name: car.name };
+  const variant = variantLabel(car);
+  return variant === car.name ? { name: car.name } : { name: model.label, variant };
+}
+
+/** One line per variant in the dropdown, e.g. "M50 · 69 790,00 €". Only name
+ * and price, because the closed select on a narrow card clipped anything
+ * longer (#30); the card line already shows kW and fuel for the shown
+ * variant. */
 export function variantOptionLabel(car: Car): string {
-  const kw = car.powerKw ? car.powerKw + " kW" : "—";
-  return [
-    variantLabel(car),
-    formatEUR(discountedBase(car)),
-    kw,
-    fuelInfo(car).label,
-  ].join(" · ");
+  return variantLabel(car) + " · " + formatEUR(discountedBase(car));
 }
 
 /** The variant a model card shows: the selected car if it is one of the

@@ -13,6 +13,7 @@ import {
   shownVariant,
   variantLabel,
   variantOptionLabel,
+  cardTitle,
 } from "./models.ts";
 import { formatEUR } from "./format.ts";
 import { containedByMap, totalOptionsPrice } from "./options.ts";
@@ -173,7 +174,7 @@ describe("variantLabel", () => {
 });
 
 describe("variantOptionLabel", () => {
-  it("lists variant, discounted price, kW and fuel", () => {
+  it("lists only variant and discounted price (#30: kW and fuel are on the card)", () => {
     const c = car("a", {
       name: "BMW X3 30e",
       model: "BMW X3",
@@ -183,9 +184,42 @@ describe("variantOptionLabel", () => {
       basePrice: 69200,
       discount: 13250,
     });
-    expect(variantOptionLabel(c)).toBe(
-      `30e · ${formatEUR(55950)} · 220 kW · Plug-in Hybrid`,
-    );
+    expect(variantOptionLabel(c)).toBe(`30e · ${formatEUR(55950)}`);
+  });
+});
+describe("cardTitle (#30)", () => {
+  const [x3] = modelsFor([
+    car("m50", { name: "BMW X3 M50", model: "BMW X3", basePrice: 80000 }),
+    car("30e", { name: "BMW X3 30e", model: "BMW X3", basePrice: 60000 }),
+  ]);
+  it("puts the variant after the model label on a multi-variant card", () => {
+    expect(cardTitle(x3, x3.variants[0])).toEqual({ name: "BMW X3", variant: "30e" });
+    expect(cardTitle(x3, x3.variants[1])).toEqual({ name: "BMW X3", variant: "M50" });
+  });
+  it("shows the full car name on a single-variant card", () => {
+    const [solo] = modelsFor([car("x5", { name: "BMW X5 40", model: "BMW X5" })]);
+    expect(cardTitle(solo, solo.variants[0])).toEqual({ name: "BMW X5 40" });
+    const [untagged] = modelsFor([car("u", { name: "Tesla Model Y" })]);
+    expect(cardTitle(untagged, untagged.variants[0])).toEqual({ name: "Tesla Model Y" });
+  });
+  it("shows the full name alone when it doesn't start with the model", () => {
+    const [m] = modelsFor([
+      car("a", { name: "X3 M50", model: "BMW X3" }),
+      car("b", { name: "BMW X3 30e", model: "BMW X3" }),
+    ]);
+    expect(cardTitle(m, m.variants.find((c) => c.id === "a")!)).toEqual({ name: "X3 M50" });
+  });
+  it("titles the catalogue's i3 card by its shown variant", () => {
+    const i3 = modelsFor(activeCars).find((m) => m.label === "BMW i3")!;
+    // Another car selected: the cheapest variant is shown.
+    expect(cardTitle(i3, shownVariant(i3, "elsewhere"))).toEqual({
+      name: "BMW i3",
+      variant: "40 xDrive",
+    });
+    expect(cardTitle(i3, shownVariant(i3, "i3_50"))).toEqual({
+      name: "BMW i3",
+      variant: "50 xDrive",
+    });
   });
 });
 
