@@ -3,7 +3,7 @@
   "hooks": [
     {
       "name": "verify-on-stop",
-      "description": "Typecheck + unit tests when the agent ends a turn with source changes; exit 1 on failure asks for another turn (CLI), gives up after 3 consecutive failures (#44). Replaces the IDE 0.x askAgent save hook.",
+      "description": "npm run check (typecheck + unit tests) when the agent ends a turn with source changes; exit 1 on failure asks for another turn (CLI), gives up after 3 consecutive failures (#44). Replaces the IDE 0.x askAgent save hook.",
       "trigger": "Stop",
       "action": {
         "type": "command",

@@ -1,11 +1,11 @@
-// Kiro Stop hook (.kiro/hooks/verify-on-stop.json, #44): runs
-// `npm run typecheck` and `npm test` when the agent ends a turn with source
-// changes, and asks for another turn when they fail.
+// Kiro Stop hook (.kiro/hooks/verify-on-stop.json, #44): runs `npm run check`
+// (typecheck + tests, #49) when the agent ends a turn with source changes,
+// and asks for another turn when it fails.
 //
 //  - Skips (exit 0, one line) when nothing under src/, scripts/, public/ or
 //    the build config changed and HEAD didn't move, so Q&A and plan-only
 //    turns cost nothing.
-//  - Failure: the last 60 lines of each failing command on STDERR, exit 1
+//  - Failure: the last 60 lines of the failing output on STDERR, exit 1
 //    (tsc exits 2, which Kiro CLI ignores on Stop). The CLI starts another
 //    turn with that as the reason; the IDE shows it to the agent as a failed
 //    hook.
@@ -83,11 +83,9 @@ if (!needsCheck({ dirty, head, state })) {
   outcome = skipped(head);
 } else {
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const failed = [];
-  for (const [name, script] of [["typecheck", "typecheck"], ["tests", "test"]]) {
-    const r = run(npm, ["run", script]);
-    if (!r.ok) failed.push({ name, output: r.output });
-  }
+  // One script for the hook, AGENTS.md and gh.mjs, so they can't drift.
+  const r = run(npm, ["run", "check"]);
+  const failed = r.ok ? [] : [{ name: "npm run check", output: r.output }];
   outcome = afterCheck({ head, state, failed });
 }
 
