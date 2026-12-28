@@ -68,7 +68,7 @@ export function lastLines(text: string, n: number = TAIL_LINES): string {
   return lines.slice(-n).join("\n");
 }
 
-/** Outcome after running `npm run typecheck` and `npm test`. */
+/** Outcome after running `npm run check` (typecheck + tests). */
 export function afterCheck(input: {
   head: string;
   state: StopState;

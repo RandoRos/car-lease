@@ -105,6 +105,6 @@ To stop showing an option without breaking ids, add `hidden: true` to the model 
 
 ## Verify
 
-1. Run `npm run typecheck && npm test`. `catalogue.test.ts` runs the model-file rules (`validateModels`) on every model file and the car rules (`validateCatalogue`) on every expanded car. `defineModel` also makes a typo in an override or `contains` key a type error.
+1. Run `npm run check` (typecheck + tests). `catalogue.test.ts` runs the model-file rules (`validateModels`) on every model file and the car rules (`validateCatalogue`) on every expanded car. `defineModel` also makes a typo in an override or `contains` key a type error.
 2. If the test reports a problem you can't fix without a value from the owner, ask the owner. Don't silence it. Only the owner decides whether a problem becomes a `KNOWN_ISSUES` entry, and that entry must reference an issue.
 3. Compute the car's registration and annual tax with `computeTaxFor` and show the owner the numbers, so they can compare them with the official Estonian calculator.
