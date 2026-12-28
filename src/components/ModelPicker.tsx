@@ -8,10 +8,12 @@ import {
   useTransitionDispatch,
 } from "../store/store.tsx";
 import {
+  cardTitle,
   modelsByBrand,
   modelsFor,
   shownVariant,
   variantOptionLabel,
+  type CardTitle,
   type CarModel,
 } from "../domain/models.ts";
 import { FuelBadge } from "./FuelBadge.tsx";
@@ -22,7 +24,7 @@ import { Select } from "./ui/Select.tsx";
 // Compact card body: brand + fuel, title, then final price / discount /
 // power. The base price lives in the Financial Summary, which stays visible
 // (#24). A flex column, so the variant <select> (#8) is one more row below.
-function CardBody({ car, title }: { car: Car; title: string }) {
+function CardBody({ car, title }: { car: Car; title: CardTitle }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
@@ -32,7 +34,13 @@ function CardBody({ car, title }: { car: Car; title: string }) {
         <FuelBadge car={car} size="sm" />
       </div>
       <span className="text-sm font-semibold leading-snug text-gray-900">
-        {title}
+        {title.name}
+        {title.variant && (
+          <>
+            {" "}
+            <span className="font-normal text-gray-600">{title.variant}</span>
+          </>
+        )}
       </span>
       <div className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
         <span className="font-bold text-gray-900">
@@ -74,7 +82,7 @@ function Card({ car, isSelected }: { car: Car; isSelected: boolean }) {
   return (
     <LiftCard selected={isSelected} density="compact">
       <CarRadio car={car} isSelected={isSelected} />
-      <CardBody car={car} title={car.name} />
+      <CardBody car={car} title={{ name: car.name }} />
     </LiftCard>
   );
 }
@@ -98,7 +106,7 @@ function ModelCard({
     <LiftCard as="div" selected={isSelected} density="compact">
       <label className="cursor-pointer">
         <CarRadio car={car} isSelected={isSelected} />
-        <CardBody car={car} title={model.label} />
+        <CardBody car={car} title={cardTitle(model, car)} />
       </label>
       <Select
         size="sm"

@@ -4,8 +4,9 @@ import type { CarModel } from "./models.ts";
 
 export const SMOKE_WIDTHS = [390, 1440] as const;
 
-/** The title each picker card shows: the model label on a multi-variant card
- * (ModelCard), the car name on a single-variant one (Card). */
+/** Text each picker card's title starts with: the model label on a
+ * multi-variant card (ModelCard; the shown variant follows it, #30, and
+ * depends on the selection), the car name on a single-variant one (Card). */
 export function pickerLabels(models: readonly CarModel[]): string[] {
   return models.map((m) => (m.variants.length > 1 ? m.label : m.variants[0].name));
 }
